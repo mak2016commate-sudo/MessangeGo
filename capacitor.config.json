@@ -1,0 +1,22 @@
+{
+  "appId": "com.messangego.app",
+  "appName": "MessangeGo",
+  "webDir": "dist",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#141218",
+    "scheme": "MessangeGo"
+  },
+  "android": {
+    "allowMixedContent": true,
+    "backgroundColor": "#141218"
+  },
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  },
+  "plugins": {
+    "Keyboard": { "resize": "native", "resizeOnFullScreen": true },
+    "StatusBar": { "overlaysWebView": true, "style": "DARK" }
+  }
+}

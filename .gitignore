@@ -1,0 +1,11 @@
+node_modules/
+dist/
+release/
+site-dist/
+data/
+*.log
+.claude/settings.local.json
+.DS_Store
+
+# старое видео (заменено на demo-4k.mp4 и demo-1080.mp4)
+website/assets/demo.mp4

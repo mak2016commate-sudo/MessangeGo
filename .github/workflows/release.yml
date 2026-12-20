@@ -1,0 +1,60 @@
+# Выпуск версии: запускается сам при каждой отправке кода в main (и по тегу v1.0.1, и кнопкой Run workflow).
+# Собирает установщик для Windows и приложение для iPhone и выкладывает их в GitHub Releases
+# под тегом v<версия из package.json> — оттуда их берёт сайт (кнопки «Скачать»).
+name: Выпуск версии
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+    paths-ignore: ["website/**", "docs/**", "**/*.md", ".github/workflows/site.yml"]
+  workflow_dispatch:
+
+concurrency:
+  group: release
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:web
+      - run: npx electron-builder --win nsis portable --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MessangeGo-Windows
+          path: |
+            release/*-Setup.exe
+            release/*-Portable.exe
+
+  ios:
+    uses: ./.github/workflows/ios.yml
+
+  publish:
+    needs: [windows, ios]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: ver
+        run: echo "tag=v$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - run: ls -la out
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || steps.ver.outputs.tag }}
+          name: MessangeGo ${{ github.ref_type == 'tag' && github.ref_name || steps.ver.outputs.tag }}
+          make_latest: true
+          overwrite_files: true
+          files: out/*

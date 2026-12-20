@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MessangeGo — мессенджер для своих</title>
+  <meta name="description" content="MessangeGo — быстрый мессенджер в стиле Material 3: чаты, сообщества, голосовой эфир, вход по SMS и двухэтапная проверка через почту.">
+  <meta name="theme-color" content="#121016">
+  <link rel="icon" href="assets/icon.png">
+  <link rel="stylesheet" href="style.css?v=9">
+</head>
+<body>
+  <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i></div>
+
+  <header class="topbar">
+    <a class="brand" href="#home" data-tab-link="home">
+      <span class="logo cookie"><span class="logo-dot"></span></span>
+      <span class="brand-name">Messange<b>Go</b></span>
+    </a>
+    <nav class="tabs" role="tablist" aria-label="Разделы сайта">
+      <span class="tab-indicator" aria-hidden="true"></span>
+      <button class="tab" role="tab" data-tab="home"><span class="ms">home</span><span>Главная</span></button>
+      <button class="tab" role="tab" data-tab="features"><span class="ms">auto_awesome</span><span>Возможности</span></button>
+      <button class="tab" role="tab" data-tab="security"><span class="ms">shield_lock</span><span>Защита</span></button>
+      <button class="tab" role="tab" data-tab="download"><span class="ms">download</span><span>Скачать</span></button>
+      <button class="tab" role="tab" data-tab="server"><span class="ms">dns</span><span>Свой сервер</span></button>
+      <button class="tab" role="tab" data-tab="faq"><span class="ms">help</span><span>Вопросы</span></button>
+    </nav>
+    <div class="top-actions">
+      <button class="icon-btn" id="themeBtn" aria-label="Сменить тему"><span class="ms">dark_mode</span></button>
+      <a class="btn filled sm" href="#download" data-tab-link="download"><span class="ms">download</span>Скачать</a>
+    </div>
+  </header>
+
+  <main>
+    <!-- ═════════════ ГЛАВНАЯ ═════════════ -->
+    <section class="panel" id="home" role="tabpanel">
+      <div class="hero">
+        <div class="hero-text">
+          <span class="pill reveal"><span class="pulse"></span>Версия <span data-version>1.0.0</span> для Windows уже здесь</span>
+          <h1 class="reveal">Общайтесь<br><span class="grad">по-своему</span></h1>
+          <p class="lead reveal">Чаты, сообщества с комнатами и голосовой эфир — в мессенджере, который выглядит как ваш телефон на Android. Вход по номеру, защита почтой, сервер можно поднять у себя.</p>
+          <div class="hero-cta reveal">
+            <a class="btn filled lg" href="#download" data-tab-link="download" data-dl-primary>
+              <span class="ms">download</span><span>Скачать для Windows</span>
+            </a>
+            <a class="btn tonal lg" href="#features" data-tab-link="features"><span class="ms">play_circle</span>Что внутри</a>
+          </div>
+          <div class="trust reveal">
+            <span><span class="ms fill">verified</span>Бесплатно</span>
+            <span><span class="ms fill">block</span>Без рекламы</span>
+            <span><span class="ms fill">lock</span>Двухэтапная проверка</span>
+          </div>
+        </div>
+
+        <div class="hero-visual reveal" aria-hidden="true">
+          <div class="orbit cookie"></div>
+          <div class="orbit flower"></div>
+          <div class="mock tilt">
+            <div class="mock-bar"><span></span><span></span><span></span><b>MessangeGo</b></div>
+            <div class="mock-body">
+              <div class="mock-rail">
+                <i class="fab-mini"><span class="ms">edit</span></i>
+                <i class="on"><span class="ms fill">chat_bubble</span></i>
+                <i><span class="ms">diversity_2</span></i>
+                <i><span class="ms">contacts</span></i>
+              </div>
+              <div class="mock-list">
+                <div class="ml-search"><span class="ms">search</span>Поиск</div>
+                <div class="ml-row on"><span class="av a1">А</span><div><b>Анна</b><small>Скинь скрин 🔥</small></div><em>2</em></div>
+                <div class="ml-row"><span class="av a2">🎮</span><div><b>Игровая</b><small>Макс: го в эфир</small></div></div>
+                <div class="ml-row"><span class="av a3">Л</span><div><b>Лена</b><small>печатает…</small></div></div>
+                <div class="ml-row"><span class="av a4">📚</span><div><b>Учёба</b><small>Вы: завтра в 10</small></div></div>
+              </div>
+              <div class="mock-chat">
+                <div class="mc-head"><span class="av a1">А</span><div><b>Анна</b><small>в сети</small></div></div>
+                <div class="mc-msgs" id="mockMsgs">
+                  <div class="b in">Привет! Ты уже поставил MessangeGo? 👋</div>
+                  <div class="b out">Да, только что. Тут всё круглое, как на Pixel</div>
+                  <div class="b in">Залетай вечером в эфир 🎧</div>
+                </div>
+                <div class="mc-input"><span class="ms">add</span><i>Напишите сообщение…</i><span class="send ms">arrow_upward</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="float-card fc-code">
+            <span class="ms fill">mark_email_read</span>
+            <div><small>Код с почты</small><b class="code-digits"><i>4</i><i>8</i><i>2</i><i>9</i><i>1</i><i>3</i></b></div>
+          </div>
+          <div class="float-card fc-air">
+            <span class="wave"><i></i><i></i><i></i><i></i><i></i></span>
+            <div><small>Эфир · 🛋️ Лобби</small><b>3 человека говорят</b></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stats">
+        <div class="stat reveal"><b data-count="6">0</b><span>цифр в коде из SMS — и вы внутри</span></div>
+        <div class="stat reveal"><b data-count="2">0</b><span>шага защиты: телефон и почта</span></div>
+        <div class="stat reveal"><b data-count="0" data-suffix=" ₽">0</b><span>стоит приложение. Совсем</span></div>
+        <div class="stat reveal"><b>∞</b><span>сообществ, комнат и чатов</span></div>
+      </div>
+
+      <div class="marquee" aria-hidden="true">
+        <div class="marquee-track">
+          <span>💬 Болталка</span><span>🎮 Ищу команду</span><span>🛋️ Лобби</span><span>📸 Скриншоты</span><span>🎧 В игре</span><span>📚 Домашка</span><span>🍕 Куда пойдём</span><span>🎙️ Эфир</span><span>✨ Важное</span><span>🎬 Кино вечером</span>
+          <span>💬 Болталка</span><span>🎮 Ищу команду</span><span>🛋️ Лобби</span><span>📸 Скриншоты</span><span>🎧 В игре</span><span>📚 Домашка</span><span>🍕 Куда пойдём</span><span>🎙️ Эфир</span><span>✨ Важное</span><span>🎬 Кино вечером</span>
+        </div>
+      </div>
+
+      <div class="cta-band reveal">
+        <div class="cookie cta-shape"><span class="ms fill">rocket_launch</span></div>
+        <div class="grow"><h3>Готовы попробовать?</h3><p>Установка занимает меньше минуты. Сервер запускается прямо в приложении.</p></div>
+        <a class="btn filled lg" href="#download" data-tab-link="download"><span class="ms">download</span>Скачать</a>
+      </div>
+    </section>
+
+    <!-- ═════════════ ВОЗМОЖНОСТИ ═════════════ -->
+    <section class="panel" id="features" role="tabpanel" hidden>
+      <div class="section-head reveal">
+        <span class="eyebrow">Возможности</span>
+        <h2>Всё для общения — <span class="grad">в одном окне</span></h2>
+        <p>Мы взяли лучшее от мессенджеров и голосовых платформ и собрали заново: аккуратно, быстро и в духе Material 3.</p>
+      </div>
+      <figure class="film reveal" id="film">
+        <div class="film-frame">
+          <video id="filmVideo" preload="none" playsinline poster="assets/demo-poster.jpg?v=9" data-4k="assets/demo-4k.mp4?v=9" data-hd="assets/demo-1080.mp4?v=9"></video>
+          <div class="film-spin" aria-hidden="true"><span></span></div>
+          <button class="film-play" id="filmPlay" aria-label="Смотреть обзор">
+            <span class="film-play-shape cookie"><span class="ms fill">play_arrow</span></span>
+            <span class="film-play-text"><b>Смотреть обзор</b><small><span id="filmLen">1,5 минуты</span> · 4K · со звуком</small></span>
+          </button>
+          <div class="film-bar" id="filmBar">
+            <button class="film-btn" id="filmToggle" aria-label="Пауза"><span class="ms fill">pause</span></button>
+            <div class="film-track" id="filmTrack"><div class="film-buf" id="filmBuf"></div><div class="film-fill" id="filmFill"><i></i></div></div>
+            <span class="film-time" id="filmTime">0:00 / 1:20</span>
+            <button class="film-btn film-q" id="filmQ" aria-label="Качество" title="Качество видео">4K</button>
+            <button class="film-btn" id="filmMute" aria-label="Звук"><span class="ms fill">volume_up</span></button>
+            <button class="film-btn" id="filmFull" aria-label="На весь экран"><span class="ms">fullscreen</span></button>
+          </div>
+        </div>
+        <figcaption>Настоящая запись приложения: чаты, сообщества, эфир, темы и защита аккаунта.</figcaption>
+      </figure>
+      <div class="bento">
+        <article class="card glow big reveal">
+          <span class="card-ic c1 cookie"><span class="ms fill">forum</span></span>
+          <h3>Чаты как в телефоне</h3>
+          <p>Все переписки в одном списке: последнее сообщение, время, счётчик непрочитанных и «печатает…». Ответы, реакции, правки, закрепы и поиск.</p>
+          <div class="demo-bubbles">
+            <div class="b in">Кто идёт вечером? 🍕</div>
+            <div class="b out">Я! Беру Макса</div>
+            <div class="b in react">Супер<span class="reac">❤️ 2</span></div>
+          </div>
+        </article>
+        <article class="card glow reveal">
+          <span class="card-ic c2 cookie"><span class="ms fill">diversity_2</span></span>
+          <h3>Сообщества и комнаты</h3>
+          <p>Создайте пространство для друзей, игры или учёбы. Комнаты с эмодзи, разделы, роли «автор» и «модер», приглашения по коду.</p>
+        </article>
+        <article class="card glow reveal">
+          <span class="card-ic c3 cookie"><span class="ms fill">graphic_eq</span></span>
+          <h3>Голосовой эфир</h3>
+          <p>Заходите в эфир одним нажатием. Кто говорит — у того аватар меняет форму. Шумоподавление включено.</p>
+          <div class="eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </article>
+        <article class="card glow wide reveal">
+          <span class="card-ic c4 cookie"><span class="ms fill">palette</span></span>
+          <h3>Ваши цвета — Material You</h3>
+          <p>Приложение строит палитру из одного цвета. Попробуйте прямо здесь — сайт перекрасится:</p>
+          <div class="accents" id="accents"></div>
+        </article>
+        <article class="card glow reveal">
+          <span class="card-ic c5 cookie"><span class="ms fill">photo_library</span></span>
+          <h3>Фото и файлы</h3>
+          <p>Перетащите до 10 файлов по 25 МБ. Картинки собираются в аккуратную сетку и открываются на весь экран.</p>
+        </article>
+        <article class="card glow reveal">
+          <span class="card-ic c6 cookie"><span class="ms fill">public</span></span>
+          <h3>Любая страна</h3>
+          <p>Регистрация по номеру телефона с выбором страны и флагом — номер проверяется по международным правилам.</p>
+        </article>
+        <article class="card glow reveal">
+          <span class="card-ic c7 cookie"><span class="ms fill">notifications_active</span></span>
+          <h3>Уведомления</h3>
+          <p>Системные уведомления Windows, счётчик на значке и звуки — всё настраивается.</p>
+        </article>
+      </div>
+    </section>
+
+    <!-- ═════════════ ЗАЩИТА ═════════════ -->
+    <section class="panel" id="security" role="tabpanel" hidden>
+      <div class="section-head reveal">
+        <span class="eyebrow">Защита</span>
+        <h2>Два ключа <span class="grad">вместо одного</span></h2>
+        <p>Без паролей, которые можно забыть. Вход по коду из SMS, а с двухэтапной проверкой — ещё и по коду с вашей почты.</p>
+      </div>
+      <div class="steps">
+        <div class="step reveal"><span class="step-n">1</span><span class="step-ic cookie"><span class="ms fill">smartphone</span></span><h3>Номер телефона</h3><p>Выберите страну и введите номер — пароль не нужен.</p></div>
+        <span class="step-arrow ms" aria-hidden="true">arrow_forward</span>
+        <div class="step reveal"><span class="step-n">2</span><span class="step-ic cookie"><span class="ms fill">sms</span></span><h3>Код из SMS</h3><p>6 цифр приходят на телефон. 5 попыток, затем нужен новый код.</p></div>
+        <span class="step-arrow ms" aria-hidden="true">arrow_forward</span>
+        <div class="step reveal hl"><span class="step-n">3</span><span class="step-ic cookie"><span class="ms fill">mark_email_read</span></span><h3>Код с почты</h3><p>Если включена двухэтапная проверка — письмо с кодом на привязанную почту.</p></div>
+      </div>
+      <div class="sec-grid">
+        <div class="card glow reveal otp-demo">
+          <h3>Вот как это выглядит</h3>
+          <p>Код вставляется сам — из буфера обмена или по одной цифре.</p>
+          <div class="otp" id="otpDemo"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <span class="otp-ok"><span class="ms fill">check_circle</span>Вход подтверждён</span>
+        </div>
+        <div class="card glow reveal">
+          <h3>Как включить</h3>
+          <ol class="howto">
+            <li><span>Откройте <b>Настройки → Профиль</b></span></li>
+            <li><span>В блоке «Защита аккаунта» нажмите <b>Привязать</b> и введите почту</span></li>
+            <li><span>Подтвердите почту кодом из письма</span></li>
+            <li><span>Включите переключатель <b>Двухэтапная проверка</b></span></li>
+          </ol>
+          <p class="muted small">Выключить защиту можно только кодом с той же почты — так её не снимет тот, кто украл SIM-карту.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═════════════ СКАЧАТЬ ═════════════ -->
+    <section class="panel" id="download" role="tabpanel" hidden>
+      <div class="section-head reveal">
+        <span class="eyebrow">Скачать</span>
+        <h2>MessangeGo <span class="grad" data-version-v>1.0.0</span></h2>
+        <p>Выберите, как установить. Оба варианта — одно и то же приложение со встроенным сервером.</p>
+      </div>
+      <div class="dl-grid">
+        <article class="dl-card main glow reveal">
+          <span class="badge">Рекомендуем</span>
+          <span class="dl-ic cookie"><span class="ms fill">install_desktop</span></span>
+          <h3>Установщик для Windows</h3>
+          <p>Ярлык на рабочем столе и в «Пуске», выбор папки установки.</p>
+          <div class="dl-meta"><span><span class="ms">deployed_code</span><span data-size="setup">~125 МБ</span></span><span><span class="ms">desktop_windows</span>Windows 10 / 11, x64</span></div>
+          <a class="btn filled lg block" data-file="setup" href="#"><span class="ms">download</span>Скачать установщик</a>
+        </article>
+        <article class="dl-card glow reveal">
+          <span class="dl-ic cookie alt"><span class="ms fill">usb</span></span>
+          <h3>Портативная версия</h3>
+          <p>Без установки — запускается с флешки или из любой папки.</p>
+          <div class="dl-meta"><span><span class="ms">deployed_code</span><span data-size="portable">~114 МБ</span></span><span><span class="ms">desktop_windows</span>Windows 10 / 11, x64</span></div>
+          <a class="btn tonal lg block" data-file="portable" href="#"><span class="ms">download</span>Скачать .exe</a>
+        </article>
+        <article class="dl-card soon reveal">
+          <span class="dl-ic cookie soon-ic"><span class="ms fill">android</span></span>
+          <h3>Android</h3>
+          <p>Следом за iPhone.</p>
+          <span class="btn outlined lg block disabled"><span class="ms">schedule</span>Скоро</span>
+        </article>
+        <article class="dl-card soon reveal" id="iosCard">
+          <span class="dl-ic cookie soon-ic"><span class="ms fill">phone_iphone</span></span>
+          <h3>iPhone и iPad</h3>
+          <p data-ios-text>Бета-версия готовится — следите за обновлениями.</p>
+          <div class="dl-meta" data-ios-meta hidden><span><span class="ms">deployed_code</span><span data-size="ios">—</span></span><span><span class="ms">phone_iphone</span>iOS 16 и новее</span></div>
+          <a class="btn outlined lg block disabled" data-file="ios" href="#"><span class="ms">schedule</span><span>Скоро</span></a>
+        </article>
+      </div>
+      <div class="note reveal" id="dlNote" hidden><span class="ms">info</span><span></span></div>
+      <div class="card reveal install-steps">
+        <h3>После скачивания</h3>
+        <div class="mini-steps">
+          <div><span class="cookie">1</span><p>Запустите файл. Если Windows покажет «Система Windows защитила ваш компьютер» — нажмите <b>Подробнее → Выполнить в любом случае</b> (приложение пока без цифровой подписи).</p></div>
+          <div><span class="cookie">2</span><p>Выберите <b>«Запустить сервер на этом ПК»</b> или подключитесь к серверу друга по адресу.</p></div>
+          <div><span class="cookie">3</span><p>Введите номер телефона, код из SMS — и придумайте имя. Готово!</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═════════════ СВОЙ СЕРВЕР ═════════════ -->
+    <section class="panel" id="server" role="tabpanel" hidden>
+      <div class="section-head reveal">
+        <span class="eyebrow">Свой сервер</span>
+        <h2>Ваши переписки — <span class="grad">на вашем железе</span></h2>
+        <p>MessangeGo не зависит от чужого облака. Сервер встроен в приложение, а для работы 24/7 его можно запустить на VPS.</p>
+      </div>
+      <div class="server-grid">
+        <div class="card glow reveal">
+          <span class="card-ic c1 cookie"><span class="ms fill">computer</span></span>
+          <h3>Прямо в приложении</h3>
+          <p>При первом запуске выберите «Запустить сервер на этом ПК». Друзья в той же сети подключаются по адресу из <b>Настройки → Сервер</b>.</p>
+        </div>
+        <div class="card glow reveal">
+          <span class="card-ic c3 cookie"><span class="ms fill">cloud</span></span>
+          <h3>На VPS круглосуточно</h3>
+          <p>Нужен Node.js 22.5+ (или 24). Скопируйте проект и запустите:</p>
+          <pre class="code"><button class="copy" data-copy="npm install&#10;npm run server"><span class="ms">content_copy</span></button><code>npm install
+npm run server</code></pre>
+          <p class="small muted">Тот же адрес откроет и этот сайт — со ссылками на скачивание.</p>
+        </div>
+        <div class="card glow reveal wide">
+          <span class="card-ic c2 cookie"><span class="ms fill">sms</span></span>
+          <h3>Настоящие SMS и письма</h3>
+          <p>Проще всего — в приложении: <b>Настройки → Сервер → Доставка кодов</b>. Или переменными окружения на VPS:</p>
+          <pre class="code"><button class="copy" data-copy-from="envBlock"><span class="ms">content_copy</span></button><code id="envBlock"># SMS — один из вариантов
+SMSRU_API_KEY=ваш_api_id            # sms.ru (Россия, СНГ)
+SMSC_LOGIN=логин SMSC_PASSWORD=пароль # smsc.ru
+TWILIO_ACCOUNT_SID=… TWILIO_AUTH_TOKEN=… TWILIO_FROM=+1…  # весь мир
+
+# Почта для двухэтапной проверки
+SMTP_HOST=smtp.gmail.com SMTP_PORT=465
+SMTP_USER=you@gmail.com  SMTP_PASS=пароль_приложения</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ═════════════ ВОПРОСЫ ═════════════ -->
+    <section class="panel" id="faq" role="tabpanel" hidden>
+      <div class="section-head reveal">
+        <span class="eyebrow">Вопросы</span>
+        <h2>Частые <span class="grad">вопросы</span></h2>
+      </div>
+      <div class="faq">
+        <details class="reveal" open><summary>Это бесплатно?<span class="ms">expand_more</span></summary><p>Да. Приложение бесплатное и без рекламы. Платить нужно только SMS-сервису, если вы подключаете отправку настоящих SMS на своём сервере, — обычно это несколько рублей за сообщение.</p></details>
+        <details class="reveal"><summary>Почему не приходит SMS?<span class="ms">expand_more</span></summary><p>Скорее всего, на сервере включён тестовый режим — тогда код показывается прямо в приложении. Владелец сервера может подключить SMS.ru, SMSC или Twilio в разделе «Настройки → Сервер».</p></details>
+        <details class="reveal"><summary>Что будет, если я потеряю доступ к почте?<span class="ms">expand_more</span></summary><p>При включённой двухэтапной проверке без кода с почты войти на новом устройстве не получится. Поэтому выключите защиту заранее (на устройстве, где вы уже вошли), если меняете почту.</p></details>
+        <details class="reveal"><summary>Windows ругается на неизвестного издателя<span class="ms">expand_more</span></summary><p>У приложения пока нет платного сертификата цифровой подписи. Нажмите «Подробнее» и «Выполнить в любом случае». Скачивайте MessangeGo только с этого сайта.</p></details>
+        <details class="reveal"><summary>Можно ли общаться через интернет, а не только дома?<span class="ms">expand_more</span></summary><p>Да: откройте порт 3210 на роутере или запустите сервер на VPS — тогда к нему подключится кто угодно по адресу сервера.</p></details>
+        <details class="reveal"><summary>Как установить на iPhone?<span class="ms">expand_more</span></summary><p>Пока приложения нет в App Store, его ставят файлом .ipa: скачайте его во вкладке «Скачать», установите на компьютер программу <b>Sideloadly</b>, подключите iPhone кабелем, перетащите .ipa в окно Sideloadly, войдите своим Apple ID и нажмите Start. На iPhone включите «Настройки → Конфиденциальность и безопасность → Режим разработчика», затем в «Основные → VPN и управление устройством» доверьте своему Apple ID. С бесплатным Apple ID приложение нужно переподписывать раз в 7 дней.</p></details>
+        <details class="reveal"><summary>Когда будет версия для Android?<span class="ms">expand_more</span></summary><p>Сразу после iPhone. Аккаунты и переписки общие — войдёте тем же номером.</p></details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="brand small"><span class="logo cookie"><span class="logo-dot"></span></span><span class="brand-name">Messange<b>Go</b></span></div>
+    <span class="muted">Мессенджер для своих · <span data-year></span></span>
+    <div class="footer-links">
+      <a href="#download" data-tab-link="download">Скачать</a>
+      <a href="#security" data-tab-link="security">Защита</a>
+      <a href="#faq" data-tab-link="faq">Вопросы</a>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast"></div>
+  <script src="config.js?v=9"></script>
+  <script src="app.js?v=9"></script>
+</body>
+</html>

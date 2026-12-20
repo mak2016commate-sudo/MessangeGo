@@ -1,0 +1,79 @@
+{
+  "name": "messangego",
+  "productName": "MessangeGo",
+  "version": "1.0.0",
+  "description": "MessangeGo — мессенджер с серверами, каналами, личными сообщениями и голосовыми комнатами в стиле Material 3",
+  "main": "electron/main.js",
+  "type": "module",
+  "author": "MessangeGo",
+  "license": "UNLICENSED",
+  "scripts": {
+    "dev": "vite",
+    "build:web": "vite build",
+    "server": "node server/standalone.js",
+    "app": "vite build && electron .",
+    "dist": "vite build && electron-builder --win nsis portable",
+    "site": "node scripts/build-site.mjs",
+    "demo": "electron scripts/demo/record.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0",
+    "@capacitor/keyboard": "^9.0.0",
+    "@capacitor/status-bar": "^9.0.2",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "libphonenumber-js": "^1.13.19",
+    "multer": "^2.5.0",
+    "nodemailer": "^10.6.8",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
+    "@fontsource-variable/roboto-flex": "^5.3.2",
+    "@material/material-color-utilities": "^0.4.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "ffmpeg-static": "^5.3.0",
+    "flag-icons": "^7.9.0",
+    "material-symbols": "^0.51.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "socket.io-client": "^4.8.4",
+    "vite": "^8.4.4",
+    "zustand": "^5.1.0"
+  },
+  "build": {
+    "appId": "com.messangego.app",
+    "productName": "MessangeGo",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "server/**",
+      "package.json",
+      "website",
+      "!website/assets/demo.mp4",
+      "!website/assets/demo-4k.mp4"
+    ],
+    "asarUnpack": [],
+    "win": {
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "MessangeGo",
+      "artifactName": "${productName}-${version}-Setup.${ext}"
+    },
+    "portable": {
+      "artifactName": "${productName}-${version}-Portable.${ext}"
+    }
+  }
+}

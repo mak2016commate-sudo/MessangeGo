@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>MessangeGo — монтаж обзора</title>
+<style>
+  html, body { margin: 0; background: #000; }
+  canvas { display: block; }
+</style>
+</head>
+<body>
+<canvas id="c" width="3840" height="2160"></canvas>
+<script>
+/* Монтажный стол. Съёмка уже прошла: у нас есть кадры приложения и журнал событий с точным временем.
+   Здесь видео собирается кадр за кадром (без спешки, поэтому без рывков) в 4K, а звук — отдельно, офлайн. */
+(async () => {
+  const W = 1920, H = 1080;            // рисуем в этих координатах…
+  const SC = 2;                        // …а холст в 2 раза больше: 3840×2160
+  const FPS = 60;
+  const cv = document.getElementById('c');
+  const g = cv.getContext('2d', { alpha: false });
+  const NM = '../../node_modules';
+
+  /* ───── шрифты и логотип ───── */
+  const fonts = [
+    new FontFace('RF', `url(${NM}/@fontsource-variable/roboto-flex/files/roboto-flex-cyrillic-full-normal.woff2)`, { weight: '100 1000', stretch: '25% 151%', unicodeRange: 'U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116' }),
+    new FontFace('RF', `url(${NM}/@fontsource-variable/roboto-flex/files/roboto-flex-latin-full-normal.woff2)`, { weight: '100 1000', stretch: '25% 151%' }),
+    new FontFace('MS', `url(${NM}/material-symbols/material-symbols-rounded.woff2)`, { weight: '100 700' }),
+  ];
+  for (const f of fonts) { await f.load(); document.fonts.add(f); }
+  const logo = new Image();
+  logo.src = '../../website/assets/icon.png';
+  await logo.decode();
+
+  const ease = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(1 - t, 3));
+  const easeIO = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+  const spring = (t) => { if (t <= 0) return 0; if (t >= 1) return 1; const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  // тени не масштабируются вместе с холстом — домножаем сами
+  const shadow = (color, blur, oy = 0) => { g.shadowColor = color; g.shadowBlur = blur * SC; g.shadowOffsetY = oy * SC; g.shadowOffsetX = 0; };
+  const noShadow = () => { g.shadowColor = 'transparent'; };
+
+  /* ═══════════════════ звук (офлайн) ═══════════════════ */
+  async function renderAudio(plan) {
+    const SR = 48000;
+    const ac = new OfflineAudioContext(2, Math.ceil(SR * (plan.duration + 1)), SR);
+    const comp = ac.createDynamicsCompressor();
+    comp.threshold.value = -14; comp.ratio.value = 3; comp.attack.value = 0.01; comp.release.value = 0.2;
+    const master = ac.createGain(); master.gain.value = 0.9;
+    master.connect(comp); comp.connect(ac.destination);
+    const music = ac.createGain(); music.gain.value = 0; music.connect(master);
+    const sfx = ac.createGain(); sfx.gain.value = 0.9; sfx.connect(master);
+    const rev = ac.createConvolver();
+    { const len = SR * 2.6, ir = ac.createBuffer(2, len, SR);
+      for (let ch = 0; ch < 2; ch++) { const d = ir.getChannelData(ch); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+      rev.buffer = ir; }
+    const revOut = ac.createGain(); revOut.gain.value = 0.32; rev.connect(revOut); revOut.connect(master);
+    const delay = ac.createDelay(); delay.delayTime.value = 0.49; const fb = ac.createGain(); fb.gain.value = 0.28;
+    const delOut = ac.createGain(); delOut.gain.value = 0.22; delay.connect(fb); fb.connect(delay); delay.connect(delOut); delOut.connect(music);
+    const noiseBuf = (() => { const b = ac.createBuffer(1, SR, SR); const d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; })();
+    const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
+    const env = (node, t, a, peak, d, sustain = 0) => {
+      node.gain.setValueAtTime(0.0001, t);
+      node.gain.exponentialRampToValueAtTime(peak, t + a);
+      node.gain.exponentialRampToValueAtTime(Math.max(0.0001, sustain), t + a + d);
+    };
+    const noise = (t, dur, type, freq, q, peak, out = sfx, sweepTo) => {
+      const s = ac.createBufferSource(); s.buffer = noiseBuf;
+      const f = ac.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t); f.Q.value = q;
+      if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, t + dur);
+      const gn = ac.createGain(); env(gn, t, Math.min(0.004, dur / 4), peak, dur);
+      s.connect(f); f.connect(gn); gn.connect(out);
+      s.start(t, Math.random() * 0.5); s.stop(t + dur + 0.05);
+      return gn;
+    };
+    const tone = (t, freq, dur, type, peak, out = sfx, glideTo, attack = 0.005) => {
+      const o = ac.createOscillator(); o.type = type; o.frequency.setValueAtTime(freq, t);
+      if (glideTo) o.frequency.exponentialRampToValueAtTime(glideTo, t + Math.min(dur, 0.12));
+      const gn = ac.createGain(); env(gn, t, attack, peak, dur);
+      o.connect(gn); gn.connect(out); o.start(t); o.stop(t + attack + dur + 0.05);
+      return gn;
+    };
+    const SFX = {
+      click(t) { noise(t, 0.018, 'highpass', 2500, 0.7, 0.35); tone(t, 1900, 0.03, 'sine', 0.18, sfx, 900); },
+      key(t) { noise(t, 0.012 + Math.random() * 0.01, 'bandpass', 2600 + Math.random() * 2200, 1.2, 0.16 + Math.random() * 0.06); },
+      space(t) { noise(t, 0.02, 'bandpass', 1400, 1, 0.2); },
+      tick(t) { tone(t, 1700, 0.05, 'sine', 0.14); tone(t, 2600, 0.03, 'sine', 0.05); },
+      pop(t) { tone(t, 560, 0.22, 'sine', 0.3, sfx, 940).connect(rev); tone(t + 0.07, 1180, 0.25, 'sine', 0.14).connect(rev); },
+      send(t) { noise(t, 0.28, 'bandpass', 500, 2.5, 0.22, sfx, 3200); tone(t + 0.06, 1046, 0.18, 'triangle', 0.1).connect(rev); },
+      whoosh(t) { noise(t, 0.7, 'bandpass', 260, 1.4, 0.3, sfx, 2600).connect(rev); },
+      join(t) { for (const [i, m] of [76, 83].entries()) { tone(t + i * 0.12, mtof(m), 0.9, 'sine', 0.16).connect(rev); tone(t + i * 0.12, mtof(m) * 2.01, 0.5, 'sine', 0.04); } },
+      chime(t) { [72, 76, 79, 84].forEach((m, i) => { tone(t + i * 0.11, mtof(m), 1.6, 'sine', 0.13).connect(rev); tone(t + i * 0.11, mtof(m) * 3, 0.6, 'sine', 0.025).connect(rev); }); },
+      outro(t) { [84, 79, 76, 72, 67].forEach((m, i) => { tone(t + i * 0.09, mtof(m), 2.2, 'sine', 0.1).connect(rev); }); },
+    };
+
+    /* музыка: мягкий lo-fi, 92 удара в минуту */
+    const BPM = 92, BEAT = 60 / BPM;
+    const CHORDS = [[48, 55, 59, 62, 64], [45, 52, 55, 60, 64], [41, 48, 52, 57, 64], [43, 50, 55, 59, 64]];
+    const pad = (t, notes, dur) => {
+      for (const m of notes.slice(1)) for (const det of [-7, 6]) {
+        const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(m); o.detune.value = det;
+        const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 780; f.Q.value = 0.4;
+        const gn = ac.createGain(); gn.gain.setValueAtTime(0.0001, t); gn.gain.linearRampToValueAtTime(0.017, t + 0.9); gn.gain.setValueAtTime(0.017, t + dur - 0.4); gn.gain.linearRampToValueAtTime(0.0001, t + dur + 0.9);
+        o.connect(f); f.connect(gn); gn.connect(music); gn.connect(rev); o.start(t); o.stop(t + dur + 1);
+      }
+    };
+    const bass = (t, m, dur) => {
+      const o = ac.createOscillator(); o.type = 'triangle'; o.frequency.value = mtof(m - 12);
+      const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 320;
+      const gn = ac.createGain(); env(gn, t, 0.02, 0.32, dur);
+      o.connect(f); f.connect(gn); gn.connect(music); o.start(t); o.stop(t + dur + 0.1);
+    };
+    const pluck = (t, m) => {
+      const o = ac.createOscillator(); o.type = 'triangle'; o.frequency.value = mtof(m);
+      const o2 = ac.createOscillator(); o2.type = 'sine'; o2.frequency.value = mtof(m) * 2;
+      const gn = ac.createGain(); env(gn, t, 0.004, 0.075, 0.42);
+      const g2 = ac.createGain(); g2.gain.value = 0.3;
+      o.connect(gn); o2.connect(g2); g2.connect(gn); gn.connect(music); gn.connect(delay); gn.connect(rev);
+      o.start(t); o2.start(t); o.stop(t + 0.6); o2.stop(t + 0.6);
+    };
+    const kick = (t) => { const o = ac.createOscillator(); o.frequency.setValueAtTime(130, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.14); const gn = ac.createGain(); env(gn, t, 0.003, 0.55, 0.32); o.connect(gn); gn.connect(music); o.start(t); o.stop(t + 0.4); };
+    const snare = (t) => { noise(t, 0.16, 'bandpass', 1900, 0.8, 0.12, music).connect(rev); };
+    const hat = (t, v) => { noise(t, 0.035, 'highpass', 8200, 0.6, v, music); };
+    const ARP = [0, 2, 3, 4, 3, 2, 4, 1];
+
+    const evAt = (type, val) => plan.events.find((e) => e.type === type && (val === undefined || e.data === val))?.t;
+    const tApp = evAt('scene', 'app') ?? 4;
+    const tOutro = evAt('scene', 'outro') ?? plan.duration - 5;
+    const mStart = 0.05;
+    music.gain.setValueAtTime(0.0001, mStart); music.gain.exponentialRampToValueAtTime(0.85, mStart + 2.5);
+    music.gain.setValueAtTime(0.85, tOutro + 2.2); music.gain.linearRampToValueAtTime(0.0001, tOutro + 4.8);
+    for (let b = 0, t = mStart; t < Math.min(plan.duration, tOutro + 5); b++, t += BEAT) {
+      const bar = Math.floor(b / 4), inBar = b % 4, ch = CHORDS[bar % 4];
+      if (inBar === 0) { pad(t, ch, BEAT * 4); bass(t, ch[0], BEAT * 1.6); }
+      if (inBar === 2) bass(t, ch[0] + (bar % 2 ? 7 : 0), BEAT * 1.4);
+      if (bar >= 1) for (let e = 0; e < 2; e++) pluck(t + e * BEAT / 2, ch[ARP[(inBar * 2 + e) % 8]] + 12);
+      if (t >= tApp && t < tOutro) {
+        if (inBar === 0 || inBar === 2) kick(t);
+        if (inBar === 1 || inBar === 3) snare(t);
+        hat(t, 0.035); hat(t + BEAT / 2, 0.05);
+      }
+    }
+    // звуки по журналу
+    for (const e of plan.events) {
+      const t = e.t + 0.01;
+      if (e.type === 'click') SFX.click(t);
+      else if (e.type === 'sfx') SFX[e.data]?.(t);
+      else if (e.type === 'caption' && e.data?.title) SFX.tick(t);
+      else if (e.type === 'scene' && e.data === 'intro') SFX.chime(t);
+      else if (e.type === 'scene' && e.data === 'outro') SFX.outro(t + 0.4);
+    }
+    master.gain.setValueAtTime(0.9, plan.duration - 0.5); master.gain.linearRampToValueAtTime(0.0001, plan.duration);
+
+    const buf = await ac.startRendering();
+    // в WAV 16 бит
+    const n = Math.floor(plan.duration * SR), out = new ArrayBuffer(44 + n * 4), dv = new DataView(out);
+    const w = (o, s) => [...s].forEach((c, i) => dv.setUint8(o + i, c.charCodeAt(0)));
+    w(0, 'RIFF'); dv.setUint32(4, 36 + n * 4, true); w(8, 'WAVEfmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 2, true);
+    dv.setUint32(24, SR, true); dv.setUint32(28, SR * 4, true); dv.setUint16(32, 4, true); dv.setUint16(34, 16, true); w(36, 'data'); dv.setUint32(40, n * 4, true);
+    const L = buf.getChannelData(0), R = buf.getChannelData(1);
+    for (let i = 0; i < n; i++) { dv.setInt16(44 + i * 4, clamp(L[i], -1, 1) * 32767, true); dv.setInt16(46 + i * 4, clamp(R[i], -1, 1) * 32767, true); }
+    return out;
+  }
+
+  /* ═══════════════════ картинка ═══════════════════ */
+  const WIN = { x: 180, y: 42, w: 1560, h: 877.5 };
+  const rr = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, w, h, r); };
+
+  function background(t) {
+    const grd = g.createLinearGradient(0, 0, W, H);
+    grd.addColorStop(0, '#16111F'); grd.addColorStop(0.55, '#1B1428'); grd.addColorStop(1, '#0F0C16');
+    g.fillStyle = grd; g.fillRect(0, 0, W, H);
+    const blobs = [
+      [0.18 + 0.05 * Math.sin(t * 0.21), 0.2 + 0.06 * Math.cos(t * 0.17), 760, 'rgba(103,80,164,0.55)'],
+      [0.85 + 0.04 * Math.cos(t * 0.19), 0.85 + 0.05 * Math.sin(t * 0.23), 820, 'rgba(125,82,96,0.45)'],
+      [0.62 + 0.06 * Math.sin(t * 0.13 + 1), 0.15 + 0.04 * Math.sin(t * 0.29), 560, 'rgba(56,90,180,0.32)'],
+    ];
+    for (const [bx, by, r, c] of blobs) {
+      const rg = g.createRadialGradient(bx * W, by * H, 0, bx * W, by * H, r);
+      rg.addColorStop(0, c); rg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = rg; g.fillRect(0, 0, W, H);
+    }
+  }
+
+  function drawCursor(x, y, s = 1) {
+    g.save(); g.translate(x, y); g.scale(s * 1.55, s * 1.55);
+    shadow('rgba(0,0,0,0.45)', 10 * 1.55, 3 * 1.55);
+    g.beginPath(); g.moveTo(0, 0); g.lineTo(0, 22); g.lineTo(5.6, 16.8); g.lineTo(9.4, 25.6); g.lineTo(13, 24); g.lineTo(9.3, 15.4); g.lineTo(16.5, 15.4); g.closePath();
+    g.fillStyle = '#fff'; g.fill(); noShadow();
+    g.lineWidth = 1.5; g.strokeStyle = '#1b1b1f'; g.lineJoin = 'round'; g.stroke();
+    g.restore();
+  }
+
+  function drawTitle(k, big, small, y0) {
+    if (k <= 0) return;
+    g.save(); g.globalAlpha = clamp(k, 0, 1); g.textAlign = 'center';
+    g.fillStyle = '#F3EDF7'; g.font = '800 118px RF'; g.fontStretch = 'expanded';
+    g.fillText(big, W / 2, y0 + 40 * (1 - ease(k)));
+    g.fillStyle = 'rgba(230,224,233,0.8)'; g.font = '450 40px RF'; g.fontStretch = 'normal';
+    g.fillText(small, W / 2, y0 + 76 + 40 * (1 - ease(k)));
+    g.restore();
+  }
+  function drawLogo(t, k, cx, cy, size) {
+    if (k <= 0) return;
+    const s = size * (0.4 + 0.6 * spring(clamp(k, 0, 1)));
+    g.save(); g.globalAlpha = clamp(k * 2, 0, 1); g.translate(cx, cy); g.rotate((1 - ease(clamp(k, 0, 1))) * -0.6 + Math.sin(t * 0.8) * 0.03);
+    shadow('rgba(103,80,164,0.7)', 70);
+    g.drawImage(logo, -s / 2, -s / 2, s, s);
+    g.restore();
+  }
+
+  /* ═══════════════════ монтаж ═══════════════════ */
+  rec.onRender(async (plan) => {
+    // реальное время съёмки → задуманное время сценария (вырезаем подтормаживания)
+    if (plan.sync?.length > 1) {
+      const S = plan.sync;
+      const toN = (r) => {
+        if (r <= S[0].r) return S[0].n + (r - S[0].r);
+        let lo = 0, hi = S.length - 1;
+        if (r >= S[hi].r) return S[hi].n + (r - S[hi].r);
+        while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m].r <= r) lo = m; else hi = m; }
+        const a = S[lo], b = S[hi];
+        return a.n + (b.r > a.r ? ((r - a.r) / (b.r - a.r)) * (b.n - a.n) : 0);
+      };
+      for (const e of plan.events) e.t = toN(e.t);
+      for (const fr of plan.frames) fr.t = toN(fr.t);
+    }
+    const fw = plan.fw, fh = plan.fh, us = fw / 1280; // кадр приложения и масштаб его интерфейса
+    const ev = plan.events;
+    let ei = 0;
+    // состояние сцены — продвигается вперёд по журналу
+    let scene = 'intro', sceneAt = 0;
+    let cursorShown = false, clicks = [];
+    let cam = { x: 640, y: 360, z: 1 }, camFrom = { ...cam }, camTo = { ...cam }, camAt = 0, camMs = 1;
+    let cap = null, capPrev = null, capAt = -10;
+    let snapAt = plan.duration / 2;
+    const cursorEv = ev.filter((e) => e.type === 'cursor');
+    let ci = 0;
+    const camNow = (t) => {
+      const k = easeIO((t - camAt) / camMs);
+      return { x: camFrom.x + (camTo.x - camFrom.x) * k, y: camFrom.y + (camTo.y - camFrom.y) * k, z: camFrom.z + (camTo.z - camFrom.z) * k };
+    };
+    const cursorAt = (t) => {
+      while (ci + 1 < cursorEv.length && cursorEv[ci + 1].t <= t) ci++;
+      const a = cursorEv[ci], b = cursorEv[ci + 1];
+      if (!a || a.t > t) return null;
+      if (!b || b.t - a.t > 0.25) return a.data;
+      const k = (t - a.t) / (b.t - a.t);
+      return { x: a.data.x + (b.data.x - a.data.x) * k, y: a.data.y + (b.data.y - a.data.y) * k };
+    };
+    for (const e of ev) if (e.type === 'snap') snapAt = e.t;
+
+    // кадры приложения: по времени берём последний готовый
+    const fr = plan.frames;
+    let fi = -1, frame = null;
+    const frameAt = async (t) => {
+      let j = fi;
+      while (j + 1 < fr.length && fr[j + 1].t <= t) j++;
+      if (j !== fi && j >= 0) {
+        const buf = await rec.frame(j);
+        const bmp = await createImageBitmap(new Blob([buf], { type: 'image/jpeg' }));
+        frame?.close?.(); frame = bmp; fi = j;
+      }
+      return frame;
+    };
+
+    function drawApp(t, appear) {
+      if (!frame || appear <= 0) return;
+      const c = camNow(t);
+      const sw = fw / c.z, sh = fh / c.z;
+      const v = { sw, sh, sx: clamp(c.x * us - sw / 2, 0, fw - sw), sy: clamp(c.y * us - sh / 2, 0, fh - sh) };
+      const s = 0.9 + 0.1 * ease(appear), a = clamp(appear * 1.4, 0, 1);
+      const win = { w: WIN.w * s, h: WIN.h * s }; win.x = WIN.x + (WIN.w - win.w) / 2; win.y = WIN.y + (WIN.h - win.h) / 2 + (1 - ease(appear)) * 60;
+      const toCanvas = (p) => ({ x: win.x + ((p.x * us - v.sx) / v.sw) * win.w, y: win.y + ((p.y * us - v.sy) / v.sh) * win.h });
+      g.save(); g.globalAlpha = a;
+      shadow('rgba(0,0,0,0.55)', 80, 30);
+      rr(win.x, win.y, win.w, win.h, 26); g.fillStyle = '#141218'; g.fill();
+      noShadow();
+      g.save(); rr(win.x, win.y, win.w, win.h, 26); g.clip();
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(frame, v.sx, v.sy, v.sw, v.sh, win.x, win.y, win.w, win.h);
+      g.restore();
+      rr(win.x + 0.5, win.y + 0.5, win.w - 1, win.h - 1, 26); g.lineWidth = 1.5; g.strokeStyle = 'rgba(255,255,255,0.08)'; g.stroke();
+      g.save(); rr(win.x, win.y, win.w, win.h, 26); g.clip();
+      for (const cl of clicks) {
+        const k = (t - cl.t) / 0.55; if (k > 1 || k < 0) continue;
+        const p = toCanvas(cl);
+        g.beginPath(); g.arc(p.x, p.y, 14 + 46 * ease(k), 0, Math.PI * 2);
+        g.fillStyle = `rgba(208,188,255,${0.38 * (1 - k)})`; g.fill();
+        g.lineWidth = 3; g.strokeStyle = `rgba(255,255,255,${0.6 * (1 - k)})`; g.stroke();
+      }
+      const cur = cursorShown && cursorAt(t);
+      if (cur) {
+        const last = clicks[clicks.length - 1];
+        const press = last && t - last.t >= 0 && t - last.t < 0.18 ? 0.86 : 1;
+        const p = toCanvas(cur);
+        drawCursor(p.x, p.y, press);
+      }
+      g.restore();
+      g.restore();
+    }
+
+    function drawCaption(t) {
+      const draw = (c, k, out) => {
+        if (!c || k <= 0) return;
+        g.save();
+        g.globalAlpha = clamp(k, 0, 1);
+        g.font = '750 40px RF'; const tw = g.measureText(c.title).width;
+        g.font = '450 28px RF'; const sw = g.measureText(c.sub).width;
+        const w = 104 + Math.max(tw, sw) + 44, h = 112;
+        const x = (W - w) / 2, y = 948 + (out ? -18 * (1 - k) : 26 * (1 - ease(k)));
+        shadow('rgba(0,0,0,0.4)', 40, 12);
+        rr(x, y, w, h, 56); g.fillStyle = 'rgba(43,36,56,0.96)'; g.fill();
+        noShadow();
+        rr(x + 0.5, y + 0.5, w - 1, h - 1, 56); g.strokeStyle = 'rgba(208,188,255,0.18)'; g.lineWidth = 1.5; g.stroke();
+        g.beginPath(); g.arc(x + 56, y + h / 2, 34, 0, Math.PI * 2); g.fillStyle = '#D0BCFF'; g.fill();
+        g.fillStyle = '#381E72'; g.font = '36px MS'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(c.icon || 'star', x + 56, y + h / 2 + 1);
+        g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+        g.fillStyle = '#F3EDF7'; g.font = '750 40px RF'; g.fillText(c.title, x + 106, y + 52);
+        g.fillStyle = 'rgba(230,224,233,0.78)'; g.font = '450 28px RF'; g.fillText(c.sub, x + 106, y + 89);
+        g.restore();
+      };
+      const k = (t - capAt) / 0.5;
+      draw(capPrev, 1 - k, true);
+      draw(cap, k, false);
+    }
+
+    // звук считаем заранее — пока он готовится, видео ждёт
+    rec.progress({ stage: 'audio' });
+    await rec.audio(await renderAudio(plan));
+
+    const total = Math.round(plan.duration * FPS);
+    let posterDone = false;
+    for (let n = 0; n < total; n++) {
+      const t = n / FPS;
+      while (ei < ev.length && ev[ei].t <= t) {
+        const e = ev[ei++];
+        if (e.type === 'scene') { scene = e.data; sceneAt = e.t; }
+        else if (e.type === 'cursor') cursorShown = true;
+        else if (e.type === 'click') { clicks.push({ ...e.data, t: e.t }); clicks = clicks.slice(-6); }
+        else if (e.type === 'camera') { camFrom = camNow(e.t); camTo = { x: e.data.x, y: e.data.y, z: e.data.zoom }; camAt = e.t; camMs = e.data.ms / 1000; }
+        else if (e.type === 'caption') { capPrev = cap; cap = e.data && e.data.title ? e.data : null; capAt = e.t; }
+      }
+      await frameAt(t);
+      const st = t - sceneAt;
+      g.setTransform(SC, 0, 0, SC, 0, 0);
+      g.globalAlpha = 1; noShadow();
+      background(t);
+      if (scene === 'intro') {
+        drawLogo(t, st / 0.9, W / 2, 400, 300);
+        drawTitle((st - 0.5) / 0.8, 'MessangeGo', 'Мессенджер, который приятно открыть', 690);
+      } else if (scene === 'app') {
+        const out = clamp(1 - st / 0.5, 0, 1);
+        if (out > 0) { drawLogo(t, out, W / 2, 400 - (1 - out) * 80, 300); drawTitle(out, 'MessangeGo', 'Мессенджер, который приятно открыть', 690); }
+        drawApp(t, clamp((st - 0.15) / 0.9, 0, 1));
+        drawCaption(t);
+      } else if (scene === 'outro') {
+        drawApp(t, clamp(1 - st / 0.7, 0, 1));
+        drawLogo(t, (st - 0.5) / 0.9, W / 2, 380, 260);
+        drawTitle((st - 0.9) / 0.8, 'Скачайте бесплатно', 'Windows  ·  iPhone  ·  скоро Android', 640);
+        const k = clamp((st - 1.5) / 0.7, 0, 1);
+        if (k > 0) {
+          g.save(); g.globalAlpha = k; const w = 330, h = 84, x = (W - w) / 2, y = 790 + 20 * (1 - ease(k));
+          rr(x, y, w, h, 42); g.fillStyle = '#D0BCFF'; g.fill();
+          g.fillStyle = '#381E72'; g.font = '40px MS'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('download', x + 70, y + h / 2 + 1);
+          g.font = '700 34px RF'; g.textAlign = 'left'; g.fillText('Скачать', x + 110, y + h / 2 + 2);
+          g.restore();
+        }
+      }
+      if (!posterDone && t >= snapAt) {
+        posterDone = true;
+        const pc = new OffscreenCanvas(1920, 1080); const pg = pc.getContext('2d');
+        pg.imageSmoothingQuality = 'high'; pg.drawImage(cv, 0, 0, 1920, 1080);
+        await rec.poster(await (await pc.convertToBlob({ type: 'image/jpeg', quality: 0.88 })).arrayBuffer());
+      }
+      const blob = await new Promise((r) => cv.toBlob(r, 'image/jpeg', 0.94));
+      await rec.out(await blob.arrayBuffer());
+      if (n % 60 === 0) rec.progress({ stage: 'video', n, total });
+    }
+    rec.done();
+  });
+
+  rec.ready({ ok: true });
+})();
+</script>
+</body>
+</html>

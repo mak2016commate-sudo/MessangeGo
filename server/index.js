@@ -1,0 +1,984 @@
+import http from 'node:http';
+import os from 'node:os';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import express from 'express';
+import cors from 'cors';
+import multer from 'multer';
+import { Server } from 'socket.io';
+import { parsePhoneNumberFromString } from 'libphonenumber-js';
+import { openDb, newId } from './db.js';
+import { fileURLToPath } from 'node:url';
+import { createSmsProvider } from './sms.js';
+import { createMailer } from './mail.js';
+import { createConfigStore } from './config.js';
+
+const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const EMAIL_CODE_TTL = 10 * 60 * 1000;
+const maskEmail = (e) => { const [n, d] = String(e).split('@'); return (n.length <= 2 ? n[0] + '•' : n.slice(0, 2) + '•'.repeat(Math.min(6, n.length - 2))) + '@' + d; };
+
+export const APP_ID = 'MessangeGo';
+export const SERVER_VERSION = '1.0.0';
+
+const CODE_TTL = 5 * 60 * 1000;
+const RESEND_AFTER = 30 * 1000;
+const MAX_CODE_ATTEMPTS = 5;
+const SIGNUP_TTL = 15 * 60 * 1000;
+// Латинские буквы (заглавные и строчные) и цифры. Регистр сохраняется, но «Anna» и «anna» — одно имя (COLLATE NOCASE)
+const USERNAME_RE = /^[A-Za-z0-9]{3,32}$/;
+
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
+const now = () => Date.now();
+
+class UserError extends Error {}
+const fail = (msg) => { throw new UserError(msg); };
+const clean = (s, max) => String(s ?? '').trim().slice(0, max);
+
+export function getLanAddresses() {
+  const out = [];
+  for (const list of Object.values(os.networkInterfaces())) {
+    for (const a of list || []) {
+      if (a.family === 'IPv4' && !a.internal) out.push(a.address);
+    }
+  }
+  return out;
+}
+
+export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, downloadsDir: dlDir, log = console.log } = {}) {
+  dataDir = dataDir || path.resolve('data');
+  const uploadsDir = path.join(dataDir, 'uploads');
+  fs.mkdirSync(uploadsDir, { recursive: true });
+
+  const { q, tx } = openDb(dataDir);
+  const cfgStore = createConfigStore(dataDir);
+  const sms = createSmsProvider(() => cfgStore.get().sms, log);
+  const mailer = createMailer(() => cfgStore.get().mail, log);
+  const signupTickets = new Map(); // ticket -> { phone, country, exp }
+  const loginTickets = new Map(); // ticket -> { userId, exp } — ожидают код с почты
+
+  // ───────────────────────── serializers ─────────────────────────
+  const publicUser = (u) => u && ({
+    id: u.id,
+    username: u.username,
+    displayName: u.display_name,
+    avatar: u.avatar,
+    bannerColor: u.banner_color,
+    bio: u.bio,
+    customStatus: u.custom_status,
+    country: u.country,
+    createdAt: u.created_at,
+  });
+  const privateUser = (u) => u && ({ ...publicUser(u), phone: u.phone, status: u.status, email: u.email || null, twofa: !!u.twofa });
+
+  const channelOut = (c) => ({
+    id: c.id, guildId: c.guild_id, type: c.type, name: c.name, topic: c.topic,
+    category: c.category, position: c.position, createdAt: c.created_at,
+  });
+
+  const getUser = (id) => q('SELECT * FROM users WHERE id = ?').get(id);
+  const getChannel = (id) => q('SELECT * FROM channels WHERE id = ?').get(id);
+  const getMember = (gid, uid) => q('SELECT * FROM guild_members WHERE guild_id = ? AND user_id = ?').get(gid, uid);
+
+  function guildOut(g) {
+    const channels = q('SELECT * FROM channels WHERE guild_id = ? ORDER BY position, created_at').all(g.id).map(channelOut);
+    const members = q('SELECT user_id, role, joined_at FROM guild_members WHERE guild_id = ? ORDER BY joined_at').all(g.id)
+      .map((m) => ({ userId: m.user_id, role: m.role, joinedAt: m.joined_at }));
+    return {
+      id: g.id, name: g.name, icon: g.icon, color: g.color, description: g.description,
+      ownerId: g.owner_id, createdAt: g.created_at, channels, members,
+    };
+  }
+
+  function messageOut(m) {
+    const rows = q('SELECT emoji, user_id FROM reactions WHERE message_id = ? ORDER BY created_at').all(m.id);
+    const map = new Map();
+    for (const r of rows) {
+      if (!map.has(r.emoji)) map.set(r.emoji, []);
+      map.get(r.emoji).push(r.user_id);
+    }
+    let reply = null;
+    if (m.reply_to) {
+      const r = q('SELECT id, author_id, content, attachments FROM messages WHERE id = ?').get(m.reply_to);
+      reply = r ? { id: r.id, authorId: r.author_id, content: r.content.slice(0, 200), hasAttachments: r.attachments !== '[]', media: r.attachments.includes('"kind":"voice"') ? 'voice' : r.attachments.includes('"kind":"circle"') ? 'circle' : undefined } : { id: m.reply_to, deleted: true };
+    }
+    return {
+      id: m.id, channelId: m.channel_id, authorId: m.author_id, content: m.content,
+      replyTo: m.reply_to, reply, attachments: JSON.parse(m.attachments || '[]'),
+      reactions: [...map].map(([emoji, users]) => ({ emoji, users })),
+      pinned: !!m.pinned, editedAt: m.edited_at, createdAt: m.created_at, type: m.type,
+    };
+  }
+
+  function previewOf(r) {
+    let media; let mediaDur;
+    try { const k = JSON.parse(r.attachments || '[]').find((a) => a.kind); media = k?.kind; mediaDur = k?.duration; } catch { /* */ }
+    return { id: r.id, authorId: r.author_id, content: (r.content || '').slice(0, 140), hasAttachments: r.attachments !== '[]', media, mediaDur, type: r.type, createdAt: r.created_at };
+  }
+
+  function dmOut(c, uid) {
+    const recipients = q('SELECT user_id FROM dm_members WHERE channel_id = ?').all(c.id).map((r) => r.user_id).filter((id) => id !== uid);
+    const last = q('SELECT MAX(id) AS id FROM messages WHERE channel_id = ?').get(c.id);
+    return { ...channelOut(c), recipients, lastMessageId: last?.id || null };
+  }
+
+  // ───────────────────────── access helpers ─────────────────────────
+  function canAccess(uid, ch) {
+    if (!ch) return false;
+    if (ch.guild_id) return !!getMember(ch.guild_id, uid);
+    return !!q('SELECT 1 FROM dm_members WHERE channel_id = ? AND user_id = ?').get(ch.id, uid);
+  }
+  function requireChannel(uid, channelId) {
+    const ch = getChannel(channelId);
+    if (!canAccess(uid, ch)) fail('Нет доступа к комнате');
+    return ch;
+  }
+  function requireAdmin(uid, gid) {
+    const m = getMember(gid, uid);
+    if (!m || (m.role !== 'owner' && m.role !== 'admin')) fail('Недостаточно прав');
+    return m;
+  }
+  function relatedUserIds(uid) {
+    const ids = new Set([uid]);
+    for (const r of q(`SELECT DISTINCT m2.user_id FROM guild_members m1 JOIN guild_members m2 ON m1.guild_id = m2.guild_id WHERE m1.user_id = ?`).all(uid)) ids.add(r.user_id);
+    for (const r of q(`SELECT DISTINCT d2.user_id FROM dm_members d1 JOIN dm_members d2 ON d1.channel_id = d2.channel_id WHERE d1.user_id = ?`).all(uid)) ids.add(r.user_id);
+    for (const r of q(`SELECT requester_id AS a, addressee_id AS b FROM friends WHERE requester_id = ? OR addressee_id = ?`).all(uid, uid)) { ids.add(r.a); ids.add(r.b); }
+    return [...ids];
+  }
+
+  // ───────────────────────── presence & voice state ─────────────────────────
+  const online = new Map(); // userId -> Set(socketId)
+  const voice = new Map(); // channelId -> Map(userId -> { socketId, muted, deafened, video })
+  const userVoice = new Map(); // userId -> channelId
+
+  const presenceOf = (uid) => {
+    if (!online.get(uid)?.size) return 'offline';
+    const st = q('SELECT status FROM users WHERE id = ?').get(uid)?.status || 'online';
+    return st === 'invisible' ? 'offline' : st;
+  };
+  const voiceMembers = (cid) => [...(voice.get(cid) || new Map())].map(([userId, v]) => ({ userId, muted: v.muted, deafened: v.deafened }));
+
+  // ───────────────────────── HTTP ─────────────────────────
+  const app = express();
+  app.disable('x-powered-by');
+  app.use(cors());
+  app.use(express.json({ limit: '1mb' }));
+  app.use('/uploads', express.static(uploadsDir, { maxAge: '30d', immutable: true }));
+
+  const authUser = (req) => {
+    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    if (!token) return null;
+    const s = q('SELECT user_id FROM sessions WHERE token_hash = ?').get(sha(token));
+    return s ? getUser(s.user_id) : null;
+  };
+  const handler = (fn) => async (req, res) => {
+    try { res.json(await fn(req, res)); }
+    catch (e) {
+      if (!(e instanceof UserError)) log('[server] error', e);
+      res.status(400).json({ error: e instanceof UserError ? e.message : 'Внутренняя ошибка сервера' });
+    }
+  };
+
+  app.get('/api/health', (req, res) => res.json({ app: APP_ID, version: SERVER_VERSION, smsMode: sms.mode, mailMode: mailer.mode }));
+
+  // ── коды на почту ──
+  async function issueEmailCode(key, userId, email, purpose) {
+    const ex = q('SELECT sent_at FROM email_codes WHERE key = ?').get(key);
+    if (ex && now() - ex.sent_at < RESEND_AFTER) fail(`Повторно отправить письмо можно через ${Math.ceil((RESEND_AFTER - (now() - ex.sent_at)) / 1000)} с`);
+    const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+    const { devCode } = await mailer.sendCode(email, code, purpose);
+    q(`INSERT INTO email_codes (key, user_id, email, code_hash, expires_at, attempts, sent_at) VALUES (?, ?, ?, ?, ?, 0, ?)
+       ON CONFLICT(key) DO UPDATE SET user_id = excluded.user_id, email = excluded.email, code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0, sent_at = excluded.sent_at`)
+      .run(key, userId, email, sha(key + ':' + code), now() + EMAIL_CODE_TTL, now());
+    return { devCode, email: maskEmail(email), resendIn: RESEND_AFTER / 1000, mailMode: mailer.mode };
+  }
+  function checkEmailCode(key, code) {
+    const row = q('SELECT * FROM email_codes WHERE key = ?').get(key);
+    if (!row || row.expires_at < now()) fail('Код истёк. Отправьте новый');
+    if (row.attempts >= MAX_CODE_ATTEMPTS) fail('Слишком много попыток. Отправьте новый код');
+    if (row.code_hash !== sha(key + ':' + String(code || '').trim())) {
+      q('UPDATE email_codes SET attempts = attempts + 1 WHERE key = ?').run(key);
+      fail('Неверный код');
+    }
+    q('DELETE FROM email_codes WHERE key = ?').run(key);
+    return row;
+  }
+
+  // ── сайт и загрузки ──
+  const websiteDir = path.join(ROOT_DIR, 'website');
+  const downloadsDir = dlDir || process.env.DOWNLOADS_DIR || path.join(ROOT_DIR, 'release');
+  const listDownloads = () => {
+    try {
+      return fs.readdirSync(downloadsDir).filter((n) => /\.(exe|apk|ipa|dmg|zip)$/i.test(n) && !/uninstaller/i.test(n)).map((n) => {
+        const st = fs.statSync(path.join(downloadsDir, n));
+        return { name: n, size: st.size, updatedAt: st.mtimeMs, url: '/download/' + encodeURIComponent(n), kind: /setup/i.test(n) ? 'setup' : /portable/i.test(n) ? 'portable' : 'other' };
+      });
+    } catch { return []; }
+  };
+  // github — «логин/репозиторий» из package.json: если своих файлов нет, сайт возьмёт их из GitHub Releases
+  const githubRepo = (() => {
+    try {
+      const r = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8')).repository;
+      const url = typeof r === 'string' ? r : r?.url;
+      return url?.match(/github\.com[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?$/)?.[1] || null;
+    } catch { return null; }
+  })();
+  app.get('/api/downloads', (req, res) => res.json({ version: SERVER_VERSION, files: listDownloads(), github: githubRepo }));
+  app.get('/download/:file', (req, res) => {
+    const file = listDownloads().find((x) => x.name === req.params.file);
+    if (!file) return res.status(404).send('Файл не найден');
+    res.download(path.join(downloadsDir, file.name));
+  });
+  if (fs.existsSync(websiteDir)) app.use(express.static(websiteDir, { maxAge: 0 }));
+
+  function parsePhone(phone, country) {
+    const p = parsePhoneNumberFromString(String(phone || ''), country || undefined);
+    if (!p || !p.isValid()) fail('Некорректный номер телефона');
+    return { e164: p.number, country: p.country || country };
+  }
+
+  app.post('/api/auth/request-code', handler(async (req) => {
+    const { e164, country } = parsePhone(req.body.phone, req.body.country);
+    const existing = q('SELECT sent_at FROM codes WHERE phone = ?').get(e164);
+    if (existing && now() - existing.sent_at < RESEND_AFTER) {
+      fail(`Повторно запросить код можно через ${Math.ceil((RESEND_AFTER - (now() - existing.sent_at)) / 1000)} с`);
+    }
+    const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+    q(`INSERT INTO codes (phone, code_hash, expires_at, attempts, sent_at) VALUES (?, ?, ?, 0, ?)
+       ON CONFLICT(phone) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0, sent_at = excluded.sent_at`)
+      .run(e164, sha(e164 + ':' + code), now() + CODE_TTL, now());
+    const { devCode } = await sms.send(e164, code);
+    const isNew = !q('SELECT 1 FROM users WHERE phone = ?').get(e164);
+    return { phone: e164, country, isNew, resendIn: RESEND_AFTER / 1000, devCode, smsMode: sms.mode };
+  }));
+
+  function createSession(uid, device) {
+    const token = crypto.randomBytes(32).toString('hex');
+    q('INSERT INTO sessions (token_hash, user_id, device, created_at, last_seen) VALUES (?, ?, ?, ?, ?)')
+      .run(sha(token), uid, clean(device, 100), now(), now());
+    return token;
+  }
+
+  app.post('/api/auth/verify', handler(async (req) => {
+    const { e164, country } = parsePhone(req.body.phone, req.body.country);
+    const row = q('SELECT * FROM codes WHERE phone = ?').get(e164);
+    if (!row || row.expires_at < now()) fail('Код истёк. Запросите новый');
+    if (row.attempts >= MAX_CODE_ATTEMPTS) fail('Слишком много попыток. Запросите новый код');
+    if (row.code_hash !== sha(e164 + ':' + String(req.body.code || '').trim())) {
+      q('UPDATE codes SET attempts = attempts + 1 WHERE phone = ?').run(e164);
+      fail('Неверный код');
+    }
+    q('DELETE FROM codes WHERE phone = ?').run(e164);
+    const user = q('SELECT * FROM users WHERE phone = ?').get(e164);
+    if (user && user.twofa && user.email) {
+      const t = crypto.randomBytes(24).toString('hex');
+      loginTickets.set(t, { userId: user.id, exp: now() + EMAIL_CODE_TTL });
+      const sent = await issueEmailCode('login:' + t, user.id, user.email, 'login');
+      return { needs2fa: true, loginTicket: t, ...sent };
+    }
+    if (user) return { token: createSession(user.id, req.body.device), user: privateUser(user) };
+    const ticket = crypto.randomBytes(24).toString('hex');
+    signupTickets.set(ticket, { phone: e164, country, exp: now() + SIGNUP_TTL });
+    return { needsProfile: true, signupToken: ticket };
+  }));
+
+  app.post('/api/auth/verify-2fa', handler(async (req) => {
+    const t = loginTickets.get(req.body.loginTicket);
+    if (!t || t.exp < now()) fail('Время входа истекло. Начните заново');
+    checkEmailCode('login:' + req.body.loginTicket, req.body.code);
+    loginTickets.delete(req.body.loginTicket);
+    const user = getUser(t.userId);
+    if (!user) fail('Аккаунт не найден');
+    return { token: createSession(user.id, req.body.device), user: privateUser(user) };
+  }));
+
+  app.post('/api/auth/resend-2fa', handler(async (req) => {
+    const t = loginTickets.get(req.body.loginTicket);
+    if (!t || t.exp < now()) fail('Время входа истекло. Начните заново');
+    const user = getUser(t.userId);
+    return issueEmailCode('login:' + req.body.loginTicket, user.id, user.email, 'login');
+  }));
+
+  app.get('/api/auth/username-available', handler(async (req) => {
+    const u = String(req.query.u || '').trim();
+    if (!USERNAME_RE.test(u)) return { available: false, reason: 'От 3 до 32 символов: латинские буквы и цифры' };
+    const taken = !!q('SELECT 1 FROM users WHERE username = ?').get(u);
+    return { available: !taken, reason: taken ? 'Это имя пользователя уже занято' : null };
+  }));
+
+  app.post('/api/auth/register', handler(async (req) => {
+    const t = signupTickets.get(req.body.signupToken);
+    if (!t || t.exp < now()) fail('Сессия регистрации истекла. Начните заново');
+    const username = String(req.body.username || '').trim();
+    const displayName = clean(req.body.displayName, 32);
+    if (!displayName) fail('Введите имя');
+    if (!USERNAME_RE.test(username)) fail('Имя пользователя: от 3 до 32 символов — только латинские буквы (заглавные и строчные) и цифры');
+    if (q('SELECT 1 FROM users WHERE username = ?').get(username)) fail('Это имя пользователя уже занято');
+    if (q('SELECT 1 FROM users WHERE phone = ?').get(t.phone)) fail('Этот номер уже зарегистрирован');
+    const palette = ['#6750A4', '#0B57D0', '#146C2E', '#B3261E', '#7D5260', '#006A6A', '#8C4A00', '#4355B9'];
+    const id = newId();
+    q(`INSERT INTO users (id, phone, country, username, display_name, avatar, banner_color, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, t.phone, t.country || '', username, displayName, req.body.avatar || null, palette[crypto.randomInt(0, palette.length)], now());
+    signupTickets.delete(req.body.signupToken);
+    return { token: createSession(id, req.body.device), user: privateUser(getUser(id)) };
+  }));
+
+  app.post('/api/auth/logout', handler(async (req) => {
+    const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+    q('DELETE FROM sessions WHERE token_hash = ?').run(sha(token));
+    return { ok: true };
+  }));
+
+  const upload = multer({
+    storage: multer.diskStorage({
+      destination: uploadsDir,
+      filename: (req, file, cb) => {
+        const ext = path.extname(file.originalname || '').toLowerCase().replace(/[^.a-z0-9]/g, '').slice(0, 10);
+        cb(null, crypto.randomBytes(16).toString('hex') + ext);
+      },
+    }),
+    limits: { fileSize: 25 * 1024 * 1024, files: 10 },
+  });
+
+  app.post('/api/upload', (req, res, next) => {
+    // Загрузка аватара во время регистрации разрешена по signup-токену
+    const ticket = req.headers['x-signup-token'];
+    req.uploader = authUser(req) || (ticket && signupTickets.get(ticket)?.exp > now() ? { id: 'signup' } : null);
+    if (!req.uploader) return res.status(401).json({ error: 'Требуется вход' });
+    next();
+  }, upload.array('files', 10), (req, res) => {
+    res.json({
+      files: (req.files || []).map((f) => ({
+        url: '/uploads/' + f.filename,
+        name: Buffer.from(f.originalname, 'latin1').toString('utf8'),
+        size: f.size,
+        mime: f.mimetype,
+      })),
+    });
+  });
+
+  app.use((err, req, res, next) => {
+    if (err?.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'Файл больше 25 МБ' });
+    log('[server] http error', err);
+    res.status(500).json({ error: 'Внутренняя ошибка сервера' });
+  });
+
+  // ───────────────────────── Socket.IO ─────────────────────────
+  const server = http.createServer(app);
+  const io = new Server(server, { cors: { origin: '*' }, maxHttpBufferSize: 2e6 });
+
+  io.use((socket, next) => {
+    const token = socket.handshake.auth?.token;
+    const s = token && q('SELECT user_id FROM sessions WHERE token_hash = ?').get(sha(token));
+    if (!s) return next(new Error('unauthorized'));
+    q('UPDATE sessions SET last_seen = ? WHERE token_hash = ?').run(now(), sha(token));
+    socket.data.userId = s.user_id;
+    socket.data.tokenHash = sha(token);
+    next();
+  });
+
+  const roomsForChannel = (ch) => ch.guild_id
+    ? ['g:' + ch.guild_id]
+    : q('SELECT user_id FROM dm_members WHERE channel_id = ?').all(ch.id).map((r) => 'u:' + r.user_id);
+
+  const broadcastToRelated = (uid, event, payload) => {
+    io.to(relatedUserIds(uid).map((id) => 'u:' + id)).emit(event, payload);
+  };
+
+  function buildReady(uid) {
+    const me = getUser(uid);
+    const guilds = q('SELECT g.* FROM guilds g JOIN guild_members m ON m.guild_id = g.id WHERE m.user_id = ? ORDER BY m.joined_at').all(uid).map(guildOut);
+    const dms = q(`SELECT c.* FROM channels c JOIN dm_members d ON d.channel_id = c.id WHERE d.user_id = ?`).all(uid).map((c) => dmOut(c, uid));
+    const friends = q(`SELECT * FROM friends WHERE requester_id = ? OR addressee_id = ?`).all(uid, uid).map((f) => {
+      const other = f.requester_id === uid ? f.addressee_id : f.requester_id;
+      return { userId: other, status: f.status === 'accepted' ? 'accepted' : (f.requester_id === uid ? 'outgoing' : 'incoming'), since: f.created_at };
+    });
+    const userIds = new Set(relatedUserIds(uid));
+    const users = {};
+    const presence = {};
+    for (const id of userIds) { const u = getUser(id); if (u) { users[id] = publicUser(u); presence[id] = presenceOf(id); } }
+    const channelIds = [...guilds.flatMap((g) => g.channels.map((c) => c.id)), ...dms.map((d) => d.id)];
+    const lastMessages = {};
+    const readStates = {};
+    for (const r of q('SELECT channel_id, last_read_id FROM read_states WHERE user_id = ?').all(uid)) readStates[r.channel_id] = r.last_read_id;
+    const previews = {};
+    const unreadCounts = {};
+    for (const cid of channelIds) {
+      const r = q('SELECT id, author_id, content, attachments, type, created_at FROM messages WHERE channel_id = ? AND id NOT IN (SELECT message_id FROM hidden_messages WHERE user_id = ?) ORDER BY id DESC LIMIT 1').get(cid, uid);
+      if (!r?.id) continue;
+      lastMessages[cid] = r.id;
+      previews[cid] = previewOf(r);
+      const read = readStates[cid] || '';
+      const n = q('SELECT COUNT(*) AS n FROM messages WHERE channel_id = ? AND id > ? AND author_id != ?').get(cid, read, uid).n;
+      if (n) unreadCounts[cid] = n;
+    }
+    const voiceStates = {};
+    for (const g of guilds) for (const c of g.channels) if (voice.get(c.id)?.size) voiceStates[c.id] = voiceMembers(c.id);
+    return { me: privateUser(me), users, presence, guilds, dms, friends, lastMessages, previews, unreadCounts, readStates, voice: voiceStates, smsMode: sms.mode, mailMode: mailer.mode };
+  }
+
+  function sendGuildToUser(uid, gid) {
+    const g = guildOut(q('SELECT * FROM guilds WHERE id = ?').get(gid));
+    const users = {};
+    const presence = {};
+    for (const m of g.members) { users[m.userId] = publicUser(getUser(m.userId)); presence[m.userId] = presenceOf(m.userId); }
+    io.to('u:' + uid).emit('guild:create', { guild: g, users, presence, voice: Object.fromEntries(g.channels.filter((c) => voice.get(c.id)?.size).map((c) => [c.id, voiceMembers(c.id)])) });
+    return g;
+  }
+
+  function insertMessage(channelId, authorId, content, extra = {}) {
+    const id = newId();
+    q(`INSERT INTO messages (id, channel_id, author_id, content, reply_to, attachments, type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(id, channelId, authorId, content, extra.replyTo || null, JSON.stringify(extra.attachments || []), extra.type || 'default', now());
+    return messageOut(q('SELECT * FROM messages WHERE id = ?').get(id));
+  }
+
+  function leaveVoice(uid, socketId) {
+    const cid = userVoice.get(uid);
+    if (!cid) return;
+    const map = voice.get(cid);
+    const st = map?.get(uid);
+    if (socketId && st && st.socketId !== socketId) return;
+    map?.delete(uid);
+    if (map && !map.size) voice.delete(cid);
+    userVoice.delete(uid);
+    const ch = getChannel(cid);
+    if (ch) io.to(roomsForChannel(ch)).emit('voice:update', { channelId: cid, members: voiceMembers(cid) });
+  }
+
+  io.on('connection', (socket) => {
+    const uid = socket.data.userId;
+    socket.join('u:' + uid);
+    for (const g of q('SELECT guild_id FROM guild_members WHERE user_id = ?').all(uid)) socket.join('g:' + g.guild_id);
+
+    if (!online.has(uid)) online.set(uid, new Set());
+    const wasOffline = online.get(uid).size === 0;
+    online.get(uid).add(socket.id);
+    if (wasOffline) broadcastToRelated(uid, 'presence', { userId: uid, status: presenceOf(uid) });
+
+    const on = (event, fn) => socket.on(event, async (payload, ack) => {
+      try {
+        const data = await fn(payload || {});
+        if (typeof ack === 'function') ack({ ok: true, data });
+      } catch (e) {
+        if (!(e instanceof UserError)) log('[socket]', event, e);
+        if (typeof ack === 'function') ack({ ok: false, error: e instanceof UserError ? e.message : 'Внутренняя ошибка сервера' });
+      }
+    });
+
+    on('ready', () => buildReady(uid));
+
+    // ── пользователь ──
+    on('user:update', (p) => {
+      const u = getUser(uid);
+      const displayName = p.displayName !== undefined ? clean(p.displayName, 32) : u.display_name;
+      if (!displayName) fail('Имя не может быть пустым');
+      let username = u.username;
+      if (p.username !== undefined && String(p.username).trim() !== u.username) {
+        username = String(p.username).trim();
+        if (!USERNAME_RE.test(username)) fail('Имя пользователя: от 3 до 32 символов — только латинские буквы (заглавные и строчные) и цифры');
+        if (q('SELECT 1 FROM users WHERE username = ? AND id != ?').get(username, uid)) fail('Это имя пользователя уже занято');
+      }
+      const status = ['online', 'idle', 'dnd', 'invisible'].includes(p.status) ? p.status : u.status;
+      q(`UPDATE users SET display_name = ?, username = ?, avatar = ?, banner_color = ?, bio = ?, custom_status = ?, status = ? WHERE id = ?`).run(
+        displayName, username,
+        p.avatar !== undefined ? p.avatar : u.avatar,
+        p.bannerColor !== undefined ? clean(p.bannerColor, 9) : u.banner_color,
+        p.bio !== undefined ? clean(p.bio, 190) : u.bio,
+        p.customStatus !== undefined ? clean(p.customStatus, 64) : u.custom_status,
+        status, uid,
+      );
+      const fresh = getUser(uid);
+      broadcastToRelated(uid, 'user:update', publicUser(fresh));
+      io.to('u:' + uid).emit('me:update', privateUser(fresh));
+      if (status !== u.status) broadcastToRelated(uid, 'presence', { userId: uid, status: presenceOf(uid) });
+      return privateUser(fresh);
+    });
+
+    on('user:get', ({ userId }) => {
+      const u = getUser(userId);
+      if (!u) fail('Пользователь не найден');
+      const mutualGuilds = q(`SELECT m1.guild_id FROM guild_members m1 JOIN guild_members m2 ON m1.guild_id = m2.guild_id WHERE m1.user_id = ? AND m2.user_id = ?`).all(uid, userId).map((r) => r.guild_id);
+      return { user: publicUser(u), presence: presenceOf(userId), mutualGuilds };
+    });
+
+    // ── почта и двухэтапная проверка ──
+    const pushMe = () => io.to('u:' + uid).emit('me:update', privateUser(getUser(uid)));
+
+    on('email:bind', async ({ email }) => {
+      email = String(email || '').trim().toLowerCase();
+      if (!EMAIL_RE.test(email) || email.length > 254) fail('Некорректный адрес почты');
+      if (q('SELECT 1 FROM users WHERE email = ? AND id != ?').get(email, uid)) fail('Эта почта уже привязана к другому аккаунту');
+      const u = getUser(uid);
+      if (u.twofa && u.email && u.email !== email) fail('Сначала выключите двухэтапную проверку');
+      return issueEmailCode('bind:' + uid, uid, email, 'bind');
+    });
+
+    on('email:confirm', ({ code }) => {
+      const row = checkEmailCode('bind:' + uid, code);
+      if (row.user_id !== uid) fail('Неверный код');
+      q('UPDATE users SET email = ? WHERE id = ?').run(row.email, uid);
+      pushMe();
+      return privateUser(getUser(uid));
+    });
+
+    on('email:remove', () => {
+      if (getUser(uid).twofa) fail('Сначала выключите двухэтапную проверку');
+      q('UPDATE users SET email = NULL WHERE id = ?').run(uid);
+      pushMe();
+      return privateUser(getUser(uid));
+    });
+
+    on('twofa:enable', () => {
+      if (!getUser(uid).email) fail('Сначала привяжите и подтвердите почту');
+      q('UPDATE users SET twofa = 1 WHERE id = ?').run(uid);
+      pushMe();
+      return privateUser(getUser(uid));
+    });
+
+    // Выключение защищено кодом с почты
+    on('twofa:requestDisable', async () => {
+      const u = getUser(uid);
+      if (!u.twofa || !u.email) fail('Двухэтапная проверка не включена');
+      return issueEmailCode('disable:' + uid, uid, u.email, 'login');
+    });
+
+    on('twofa:disable', ({ code }) => {
+      checkEmailCode('disable:' + uid, code);
+      q('UPDATE users SET twofa = 0 WHERE id = ?').run(uid);
+      pushMe();
+      return privateUser(getUser(uid));
+    });
+
+    on('sessions:logoutAll', () => {
+      q('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(uid, socket.data.tokenHash);
+      return { ok: true };
+    });
+
+    // ── серверы (гильдии) ──
+    on('guild:create', (p) => {
+      const name = clean(p.name, 64);
+      if (!name) fail('Введите название сообщества');
+      const gid = newId();
+      tx(() => {
+        q('INSERT INTO guilds (id, name, icon, color, description, owner_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)')
+          .run(gid, name, p.icon || null, clean(p.color, 9) || null, clean(p.description, 300), uid, now());
+        q('INSERT INTO guild_members (guild_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)').run(gid, uid, 'owner', now());
+        const template = p.template || 'default';
+        const channels = template === 'gaming'
+          ? [['text', '💬 Болталка', 'Разговоры'], ['text', '📸 Скриншоты', 'Разговоры'], ['text', '🎮 Ищу команду', 'Разговоры'], ['voice', '🛋️ Лобби', 'Эфир'], ['voice', '🎧 В игре', 'Эфир']]
+          : template === 'study'
+            ? [['text', '📢 Объявления', 'Важное'], ['text', '💬 Общая', 'Разговоры'], ['text', '📚 Домашка', 'Разговоры'], ['text', '📎 Материалы', 'Разговоры'], ['voice', '🎓 Учимся вместе', 'Эфир']]
+            : template === 'friends'
+              ? [['text', '💬 Общая', 'Разговоры'], ['text', '😂 Мемы', 'Разговоры'], ['text', '🗓️ Планы', 'Разговоры'], ['voice', '🎉 Тусовка', 'Эфир']]
+              : [['text', '💬 Общая', 'Разговоры'], ['voice', '🎙️ Эфир', 'Эфир']];
+        channels.forEach(([type, cname, cat], i) => {
+          q('INSERT INTO channels (id, guild_id, type, name, category, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(newId(), gid, type, cname, cat, i, now());
+        });
+      });
+      io.in('u:' + uid).socketsJoin('g:' + gid);
+      return sendGuildToUser(uid, gid);
+    });
+
+    on('guild:update', (p) => {
+      requireAdmin(uid, p.guildId);
+      const g = q('SELECT * FROM guilds WHERE id = ?').get(p.guildId);
+      const name = p.name !== undefined ? clean(p.name, 64) : g.name;
+      if (!name) fail('Введите название сообщества');
+      q('UPDATE guilds SET name = ?, icon = ?, color = ?, description = ? WHERE id = ?').run(
+        name, p.icon !== undefined ? p.icon : g.icon, p.color !== undefined ? clean(p.color, 9) : g.color,
+        p.description !== undefined ? clean(p.description, 300) : g.description, g.id);
+      const fresh = q('SELECT * FROM guilds WHERE id = ?').get(g.id);
+      const out = { id: fresh.id, name: fresh.name, icon: fresh.icon, color: fresh.color, description: fresh.description, ownerId: fresh.owner_id };
+      io.to('g:' + g.id).emit('guild:update', out);
+      return out;
+    });
+
+    on('guild:delete', ({ guildId }) => {
+      const g = q('SELECT * FROM guilds WHERE id = ?').get(guildId);
+      if (!g || g.owner_id !== uid) fail('Удалить сообщество может только владелец');
+      for (const c of q('SELECT id FROM channels WHERE guild_id = ?').all(guildId)) {
+        for (const userId of [...(voice.get(c.id)?.keys() || [])]) leaveVoice(userId);
+      }
+      q('DELETE FROM guilds WHERE id = ?').run(guildId);
+      io.to('g:' + guildId).emit('guild:delete', { guildId });
+      io.in('g:' + guildId).socketsLeave('g:' + guildId);
+      return { ok: true };
+    });
+
+    function removeMember(gid, userId) {
+      const vc = userVoice.get(userId);
+      if (vc && getChannel(vc)?.guild_id === gid) leaveVoice(userId);
+      q('DELETE FROM guild_members WHERE guild_id = ? AND user_id = ?').run(gid, userId);
+      io.in('u:' + userId).socketsLeave('g:' + gid);
+      io.to('u:' + userId).emit('guild:delete', { guildId: gid });
+      io.to('g:' + gid).emit('guild:memberRemove', { guildId: gid, userId });
+    }
+
+    on('guild:leave', ({ guildId }) => {
+      const m = getMember(guildId, uid);
+      if (!m) fail('Вы не участник сообщества');
+      if (m.role === 'owner') fail('Владелец не может покинуть сообщество. Передайте права или удалите его');
+      removeMember(guildId, uid);
+      return { ok: true };
+    });
+
+    on('guild:kick', ({ guildId, userId }) => {
+      const me = requireAdmin(uid, guildId);
+      const target = getMember(guildId, userId);
+      if (!target) fail('Пользователь не состоит в сообществе');
+      if (target.role === 'owner' || (target.role === 'admin' && me.role !== 'owner')) fail('Недостаточно прав');
+      removeMember(guildId, userId);
+      return { ok: true };
+    });
+
+    on('guild:setRole', ({ guildId, userId, role }) => {
+      const g = q('SELECT * FROM guilds WHERE id = ?').get(guildId);
+      if (!g || g.owner_id !== uid) fail('Менять роли может только владелец');
+      if (userId === uid) fail('Нельзя изменить свою роль');
+      if (role === 'owner') {
+        tx(() => {
+          q('UPDATE guilds SET owner_id = ? WHERE id = ?').run(userId, guildId);
+          q('UPDATE guild_members SET role = ? WHERE guild_id = ? AND user_id = ?').run('owner', guildId, userId);
+          q('UPDATE guild_members SET role = ? WHERE guild_id = ? AND user_id = ?').run('admin', guildId, uid);
+        });
+        io.to('g:' + guildId).emit('guild:update', { id: guildId, ownerId: userId });
+        io.to('g:' + guildId).emit('guild:memberUpdate', { guildId, userId: uid, role: 'admin' });
+      } else {
+        if (!['admin', 'member'].includes(role)) fail('Неизвестная роль');
+        q('UPDATE guild_members SET role = ? WHERE guild_id = ? AND user_id = ?').run(role, guildId, userId);
+      }
+      io.to('g:' + guildId).emit('guild:memberUpdate', { guildId, userId, role });
+      return { ok: true };
+    });
+
+    on('invite:create', ({ guildId }) => {
+      if (!getMember(guildId, uid)) fail('Вы не участник сообщества');
+      const alphabet = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 8; i++) code += alphabet[crypto.randomInt(0, alphabet.length)];
+      q('INSERT INTO invites (code, guild_id, creator_id, created_at) VALUES (?, ?, ?, ?)').run(code, guildId, uid, now());
+      return { code };
+    });
+
+    const inviteCode = (raw) => String(raw || '').trim().split('/').pop();
+
+    on('invite:info', ({ code }) => {
+      const inv = q('SELECT * FROM invites WHERE code = ?').get(inviteCode(code));
+      if (!inv) fail('Приглашение недействительно');
+      const g = q('SELECT * FROM guilds WHERE id = ?').get(inv.guild_id);
+      const count = q('SELECT COUNT(*) AS n FROM guild_members WHERE guild_id = ?').get(g.id).n;
+      const onlineCount = q('SELECT user_id FROM guild_members WHERE guild_id = ?').all(g.id).filter((m) => presenceOf(m.user_id) !== 'offline').length;
+      return { guild: { id: g.id, name: g.name, icon: g.icon, color: g.color, description: g.description }, memberCount: count, onlineCount, joined: !!getMember(g.id, uid) };
+    });
+
+    on('guild:join', ({ code }) => {
+      const inv = q('SELECT * FROM invites WHERE code = ?').get(inviteCode(code));
+      if (!inv) fail('Приглашение недействительно');
+      const gid = inv.guild_id;
+      if (getMember(gid, uid)) return { guildId: gid, already: true };
+      q('INSERT INTO guild_members (guild_id, user_id, role, joined_at) VALUES (?, ?, ?, ?)').run(gid, uid, 'member', now());
+      q('UPDATE invites SET uses = uses + 1 WHERE code = ?').run(inv.code);
+      io.to('g:' + gid).emit('guild:memberAdd', { guildId: gid, member: { userId: uid, role: 'member', joinedAt: now() }, user: publicUser(getUser(uid)), presence: presenceOf(uid) });
+      io.in('u:' + uid).socketsJoin('g:' + gid);
+      sendGuildToUser(uid, gid);
+      const firstText = q(`SELECT id FROM channels WHERE guild_id = ? AND type = 'text' ORDER BY position LIMIT 1`).get(gid);
+      if (firstText) {
+        const msg = insertMessage(firstText.id, uid, '', { type: 'join' });
+        io.to('g:' + gid).emit('message:new', { message: msg });
+      }
+      return { guildId: gid };
+    });
+
+    // ── каналы ──
+    on('channel:create', (p) => {
+      requireAdmin(uid, p.guildId);
+      const type = p.type === 'voice' ? 'voice' : 'text';
+      let name = clean(p.name, 48);
+      if (!name) fail('Введите название комнаты');
+      const pos = (q('SELECT MAX(position) AS p FROM channels WHERE guild_id = ?').get(p.guildId)?.p ?? -1) + 1;
+      const id = newId();
+      q('INSERT INTO channels (id, guild_id, type, name, topic, category, position, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(id, p.guildId, type, name, clean(p.topic, 300), clean(p.category, 48) || (type === 'voice' ? 'Эфир' : 'Разговоры'), pos, now());
+      const out = channelOut(getChannel(id));
+      io.to('g:' + p.guildId).emit('channel:create', out);
+      return out;
+    });
+
+    on('channel:update', (p) => {
+      const ch = getChannel(p.channelId);
+      if (!ch?.guild_id) fail('Комната не найдена');
+      requireAdmin(uid, ch.guild_id);
+      let name = p.name !== undefined ? clean(p.name, 48) : ch.name;
+      if (!name) fail('Введите название комнаты');
+      q('UPDATE channels SET name = ?, topic = ?, category = ? WHERE id = ?').run(
+        name, p.topic !== undefined ? clean(p.topic, 300) : ch.topic, p.category !== undefined ? clean(p.category, 48) : ch.category, ch.id);
+      const out = channelOut(getChannel(ch.id));
+      io.to('g:' + ch.guild_id).emit('channel:update', out);
+      return out;
+    });
+
+    on('channel:delete', ({ channelId }) => {
+      const ch = getChannel(channelId);
+      if (!ch?.guild_id) fail('Комната не найдена');
+      requireAdmin(uid, ch.guild_id);
+      for (const userId of [...(voice.get(ch.id)?.keys() || [])]) leaveVoice(userId);
+      q('DELETE FROM channels WHERE id = ?').run(ch.id);
+      io.to('g:' + ch.guild_id).emit('channel:delete', { channelId: ch.id, guildId: ch.guild_id });
+      return { ok: true };
+    });
+
+    // ── сообщения ──
+    on('messages:list', ({ channelId, before, limit }) => {
+      requireChannel(uid, channelId);
+      const n = Math.min(Math.max(Number(limit) || 50, 1), 100);
+      const rows = before
+        ? q('SELECT * FROM messages WHERE channel_id = ? AND id < ? AND id NOT IN (SELECT message_id FROM hidden_messages WHERE user_id = ?) ORDER BY id DESC LIMIT ?').all(channelId, before, uid, n)
+        : q('SELECT * FROM messages WHERE channel_id = ? AND id NOT IN (SELECT message_id FROM hidden_messages WHERE user_id = ?) ORDER BY id DESC LIMIT ?').all(channelId, uid, n);
+      return { messages: rows.reverse().map(messageOut), hasMore: rows.length === n };
+    });
+
+    on('messages:search', ({ channelId, query }) => {
+      requireChannel(uid, channelId);
+      const s = clean(query, 100);
+      if (!s) return { messages: [] };
+      const like = '%' + s.replace(/[%_\\]/g, (m) => '\\' + m) + '%';
+      const rows = q(`SELECT * FROM messages WHERE channel_id = ? AND content LIKE ? ESCAPE '\\' AND id NOT IN (SELECT message_id FROM hidden_messages WHERE user_id = ?) ORDER BY id DESC LIMIT 50`).all(channelId, like, uid);
+      return { messages: rows.map(messageOut) };
+    });
+
+    on('messages:pinned', ({ channelId }) => {
+      requireChannel(uid, channelId);
+      return { messages: q('SELECT * FROM messages WHERE channel_id = ? AND pinned = 1 AND id NOT IN (SELECT message_id FROM hidden_messages WHERE user_id = ?) ORDER BY id DESC').all(channelId, uid).map(messageOut) };
+    });
+
+    on('message:send', (p) => {
+      const ch = requireChannel(uid, p.channelId);
+      if (ch.type === 'voice') fail('Это голосовая комната');
+      const content = String(p.content ?? '').slice(0, 4000).replace(/^\s+$/, '');
+      const attachments = Array.isArray(p.attachments)
+        ? p.attachments.slice(0, 10).filter((a) => typeof a?.url === 'string' && a.url.startsWith('/uploads/'))
+          .map((a) => {
+            const out = { url: a.url, name: clean(a.name, 200), size: Number(a.size) || 0, mime: clean(a.mime, 100), width: Number(a.width) || undefined, height: Number(a.height) || undefined };
+            if (a.kind === 'voice' || a.kind === 'circle') {
+              out.kind = a.kind;
+              out.duration = Math.min(3600, Math.max(0, Number(a.duration) || 0));
+              if (Array.isArray(a.waveform)) out.waveform = a.waveform.slice(0, 64).map((v) => Math.round(Math.min(1, Math.max(0, Number(v) || 0)) * 100) / 100);
+            }
+            return out;
+          })
+        : [];
+      if (!content.trim() && !attachments.length) fail('Пустое сообщение');
+      let replyTo = null;
+      if (p.replyTo) {
+        const r = q('SELECT channel_id FROM messages WHERE id = ?').get(p.replyTo);
+        if (r?.channel_id === ch.id) replyTo = p.replyTo;
+      }
+      const msg = insertMessage(ch.id, uid, content.trim(), { replyTo, attachments });
+      msg.nonce = p.nonce;
+      q(`INSERT INTO read_states (user_id, channel_id, last_read_id) VALUES (?, ?, ?) ON CONFLICT(user_id, channel_id) DO UPDATE SET last_read_id = excluded.last_read_id`).run(uid, ch.id, msg.id);
+      const payload = { message: msg };
+      if (!ch.guild_id) {
+        for (const r of q('SELECT user_id FROM dm_members WHERE channel_id = ?').all(ch.id)) {
+          io.to('u:' + r.user_id).emit('message:new', { ...payload, channel: dmOut(ch, r.user_id), users: { [uid]: publicUser(getUser(uid)) } });
+        }
+      } else {
+        io.to('g:' + ch.guild_id).emit('message:new', payload);
+      }
+      return msg;
+    });
+
+    on('message:edit', ({ messageId, content }) => {
+      const m = q('SELECT * FROM messages WHERE id = ?').get(messageId);
+      if (!m || m.author_id !== uid) fail('Можно редактировать только свои сообщения');
+      const text = String(content ?? '').slice(0, 4000).trim();
+      if (!text && m.attachments === '[]') fail('Пустое сообщение');
+      q('UPDATE messages SET content = ?, edited_at = ? WHERE id = ?').run(text, now(), messageId);
+      const out = messageOut(q('SELECT * FROM messages WHERE id = ?').get(messageId));
+      io.to(roomsForChannel(getChannel(m.channel_id))).emit('message:update', out);
+      return out;
+    });
+
+    // forAll: true — «Удалить у всех» (автор или модератор), false — «Удалить у меня» (скрыть только для себя)
+    on('message:delete', ({ messageId, forAll = true }) => {
+      const m = q('SELECT * FROM messages WHERE id = ?').get(messageId);
+      if (!m) fail('Сообщение не найдено');
+      const ch = getChannel(m.channel_id);
+      if (!forAll) {
+        requireChannel(uid, ch.id);
+        q('INSERT OR IGNORE INTO hidden_messages (user_id, message_id) VALUES (?, ?)').run(uid, messageId);
+        io.to('u:' + uid).emit('message:delete', { messageId, channelId: ch.id, forAll: false });
+        return { ok: true };
+      }
+      if (m.author_id !== uid) {
+        if (!ch.guild_id) fail('Нельзя удалить чужое сообщение');
+        requireAdmin(uid, ch.guild_id);
+      }
+      q('DELETE FROM messages WHERE id = ?').run(messageId);
+      io.to(roomsForChannel(ch)).emit('message:delete', { messageId, channelId: ch.id, forAll: true });
+      return { ok: true };
+    });
+
+    on('message:react', ({ messageId, emoji }) => {
+      const m = q('SELECT * FROM messages WHERE id = ?').get(messageId);
+      if (!m) fail('Сообщение не найдено');
+      const ch = requireChannel(uid, m.channel_id);
+      const e = String(emoji || '').slice(0, 16);
+      if (!e) fail('Пустая реакция');
+      const has = q('SELECT 1 FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?').get(messageId, uid, e);
+      if (has) q('DELETE FROM reactions WHERE message_id = ? AND user_id = ? AND emoji = ?').run(messageId, uid, e);
+      else q('INSERT INTO reactions (message_id, user_id, emoji, created_at) VALUES (?, ?, ?, ?)').run(messageId, uid, e, now());
+      const out = messageOut(m);
+      io.to(roomsForChannel(ch)).emit('message:update', out);
+      return out;
+    });
+
+    on('message:pin', ({ messageId, pinned }) => {
+      const m = q('SELECT * FROM messages WHERE id = ?').get(messageId);
+      if (!m) fail('Сообщение не найдено');
+      const ch = requireChannel(uid, m.channel_id);
+      if (ch.guild_id) requireAdmin(uid, ch.guild_id);
+      q('UPDATE messages SET pinned = ? WHERE id = ?').run(pinned ? 1 : 0, messageId);
+      const out = messageOut(q('SELECT * FROM messages WHERE id = ?').get(messageId));
+      io.to(roomsForChannel(ch)).emit('message:update', out);
+      return out;
+    });
+
+    on('typing', ({ channelId }) => {
+      const ch = requireChannel(uid, channelId);
+      io.to(roomsForChannel(ch)).except('u:' + uid).emit('typing', { channelId, userId: uid });
+      return { ok: true };
+    });
+
+    on('read', ({ channelId, messageId }) => {
+      requireChannel(uid, channelId);
+      q(`INSERT INTO read_states (user_id, channel_id, last_read_id) VALUES (?, ?, ?) ON CONFLICT(user_id, channel_id) DO UPDATE SET last_read_id = excluded.last_read_id`).run(uid, channelId, messageId);
+      socket.to('u:' + uid).emit('read', { channelId, messageId });
+      return { ok: true };
+    });
+
+    // ── личные сообщения ──
+    on('dm:open', ({ userId }) => {
+      if (userId === uid) fail('Нельзя написать самому себе');
+      if (!getUser(userId)) fail('Пользователь не найден');
+      let c = q(`SELECT c.* FROM channels c
+                 JOIN dm_members a ON a.channel_id = c.id AND a.user_id = ?
+                 JOIN dm_members b ON b.channel_id = c.id AND b.user_id = ?
+                 WHERE c.type = 'dm'`).get(uid, userId);
+      if (!c) {
+        const id = newId();
+        tx(() => {
+          q(`INSERT INTO channels (id, guild_id, type, name, created_at) VALUES (?, NULL, 'dm', NULL, ?)`).run(id, now());
+          q('INSERT INTO dm_members (channel_id, user_id) VALUES (?, ?)').run(id, uid);
+          q('INSERT INTO dm_members (channel_id, user_id) VALUES (?, ?)').run(id, userId);
+        });
+        c = getChannel(id);
+      }
+      const out = dmOut(c, uid);
+      io.to('u:' + uid).emit('dm:create', { channel: out, users: { [userId]: publicUser(getUser(userId)) }, presence: { [userId]: presenceOf(userId) } });
+      return out;
+    });
+
+    // ── друзья ──
+    function friendNotify(a, b) {
+      for (const [x, y] of [[a, b], [b, a]]) {
+        const f = q('SELECT * FROM friends WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)').get(x, y, y, x);
+        const status = !f ? 'none' : f.status === 'accepted' ? 'accepted' : (f.requester_id === x ? 'outgoing' : 'incoming');
+        io.to('u:' + x).emit('friend:update', { userId: y, status, user: publicUser(getUser(y)), presence: presenceOf(y) });
+      }
+    }
+
+    on('friend:request', ({ username, userId }) => {
+      const target = userId ? getUser(userId) : q('SELECT * FROM users WHERE username = ?').get(String(username || '').toLowerCase().replace(/^@/, '').trim());
+      if (!target) fail('Пользователь с таким именем не найден');
+      if (target.id === uid) fail('Нельзя добавить в контакты самого себя');
+      const ex = q('SELECT * FROM friends WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)').get(uid, target.id, target.id, uid);
+      if (ex?.status === 'accepted') fail('Этот человек уже в ваших контактах');
+      if (ex && ex.requester_id === uid) fail('Заявка уже отправлена');
+      if (ex) q(`UPDATE friends SET status = 'accepted' WHERE requester_id = ? AND addressee_id = ?`).run(target.id, uid);
+      else q(`INSERT INTO friends (requester_id, addressee_id, status, created_at) VALUES (?, ?, 'pending', ?)`).run(uid, target.id, now());
+      friendNotify(uid, target.id);
+      return { ok: true, accepted: !!ex };
+    });
+
+    on('friend:accept', ({ userId }) => {
+      const r = q(`UPDATE friends SET status = 'accepted' WHERE requester_id = ? AND addressee_id = ? AND status = 'pending'`).run(userId, uid);
+      if (!r.changes) fail('Заявка не найдена');
+      friendNotify(uid, userId);
+      return { ok: true };
+    });
+
+    on('friend:remove', ({ userId }) => {
+      q('DELETE FROM friends WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)').run(uid, userId, userId, uid);
+      friendNotify(uid, userId);
+      return { ok: true };
+    });
+
+    // ── голос (WebRTC signaling) ──
+    on('voice:join', ({ channelId }) => {
+      const ch = requireChannel(uid, channelId);
+      if (ch.type !== 'voice' && ch.type !== 'dm') fail('Это не голосовая комната');
+      leaveVoice(uid);
+      if (!voice.has(ch.id)) voice.set(ch.id, new Map());
+      const peers = [...voice.get(ch.id).keys()];
+      voice.get(ch.id).set(uid, { socketId: socket.id, muted: false, deafened: false });
+      userVoice.set(uid, ch.id);
+      io.to(roomsForChannel(ch)).emit('voice:update', { channelId: ch.id, members: voiceMembers(ch.id) });
+      return { peers };
+    });
+
+    on('voice:leave', () => { leaveVoice(uid, socket.id); return { ok: true }; });
+
+    on('voice:state', ({ muted, deafened }) => {
+      const cid = userVoice.get(uid);
+      const st = cid && voice.get(cid)?.get(uid);
+      if (!st) return { ok: false };
+      st.muted = !!muted; st.deafened = !!deafened;
+      io.to(roomsForChannel(getChannel(cid))).emit('voice:update', { channelId: cid, members: voiceMembers(cid) });
+      return { ok: true };
+    });
+
+    on('voice:signal', ({ to, data }) => {
+      const cid = userVoice.get(uid);
+      const target = cid && voice.get(cid)?.get(to);
+      if (!target) return { ok: false };
+      io.to(target.socketId).emit('voice:signal', { from: uid, data });
+      return { ok: true };
+    });
+
+    socket.on('disconnect', () => {
+      leaveVoice(uid, socket.id);
+      const set = online.get(uid);
+      set?.delete(socket.id);
+      if (set && !set.size) broadcastToRelated(uid, 'presence', { userId: uid, status: 'offline' });
+    });
+  });
+
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => { server.off('error', reject); resolve(); });
+  });
+  const actualPort = server.address().port;
+  log(`[MessangeGo] Сервер запущен на порту ${actualPort} (SMS: ${sms.mode === 'dev' ? 'тестовый режим' : sms.mode}, почта: ${mailer.mode === 'dev' ? 'тестовый режим' : 'SMTP'})`);
+
+  return {
+    port: actualPort,
+    get smsMode() { return sms.mode; },
+    get mailMode() { return mailer.mode; },
+    getConfig: () => cfgStore.getPublic(),
+    setConfig: (patch) => { cfgStore.set(patch); return cfgStore.getPublic(); },
+    async testSms(phone, country) {
+      const { e164 } = parsePhone(phone, country);
+      const r = await sms.send(e164, String(crypto.randomInt(0, 1_000_000)).padStart(6, '0'));
+      return { mode: sms.mode, devCode: r.devCode, to: e164 };
+    },
+    async testMail(to) {
+      if (!EMAIL_RE.test(String(to || ''))) fail('Некорректный адрес почты');
+      const r = await mailer.sendCode(to, String(crypto.randomInt(0, 1_000_000)).padStart(6, '0'), 'bind');
+      return { mode: mailer.mode, devCode: r.devCode, to };
+    },
+    addresses: getLanAddresses().map((a) => `http://${a}:${actualPort}`),
+    close: () => new Promise((r) => { io.close(); server.close(() => r()); }),
+  };
+}
