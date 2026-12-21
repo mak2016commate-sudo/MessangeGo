@@ -3,6 +3,14 @@ const mq = typeof window !== 'undefined' ? window.matchMedia('(max-width: 760px)
 export const isNative = () => !!window.Capacitor?.isNativePlatform?.();
 export const platform = () => window.Capacitor?.getPlatform?.() || (window.desktop ? 'desktop' : 'web');
 export const isPhone = () => isNative() || !!mq?.matches;
+/** Название системы для людей: «Windows», «Linux», «iPhone»… */
+export const osName = () => {
+  const p = window.desktop?.platform;
+  if (p) return p === 'win32' ? 'Windows' : p === 'linux' ? 'Linux' : p === 'darwin' ? 'macOS' : p;
+  const ua = navigator.userAgent;
+  return /iPhone|iPad/.test(ua) ? 'iPhone' : /Android/.test(ua) ? 'Android' : 'веб';
+};
+export const deviceName = () => (window.desktop || isNative() ? 'MessangeGo для ' + osName() : 'Браузер');
 
 const listeners = new Set();
 const apply = () => {

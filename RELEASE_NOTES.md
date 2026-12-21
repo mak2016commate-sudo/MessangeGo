@@ -10,9 +10,13 @@
 
 **✨ Красивое удаление.** «Удалить у всех» — сообщение рассыпается в пыль, «Удалить у меня» — его стирает ластик.
 
+**🐧 Версия для Linux** — AppImage для любого дистрибутива и пакет .deb для Ubuntu, Debian и Mint.
+
 **🌑 Чёрная тема** для OLED-экранов. А ещё — анимация отправки и исправления в реакциях и аватарках.
 
 ### Файлы
 - `MessangeGo-1.1.0-Setup.exe` — установщик для Windows 10/11
 - `MessangeGo-1.1.0-Portable.exe` — без установки
+- `MessangeGo-1.1.0-x86_64.AppImage` — Linux, любой дистрибутив (`chmod +x` и запуск)
+- `MessangeGo-1.1.0-amd64.deb` — Ubuntu, Debian, Mint
 - `MessangeGo-iOS.ipa` — для iPhone и iPad (ставится через Sideloadly, инструкция на сайте)

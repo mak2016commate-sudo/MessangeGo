@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Dialog, Flag, Icon, IconButton, TextField, Avatar, LogoBubbles } from '../components/ui.jsx';
 import { COUNTRIES, POPULAR_COUNTRIES, countryByCode, guessCountry, formatNational, examplePlaceholder, validatePhone, formatInternational, detectFromInternational } from '../lib/countries.js';
+import { deviceName } from '../lib/device.js';
 import { http, tokens, config, checkServer, normalizeUrl, uploadFiles, fileUrl, getBaseUrl, CLOUD_URL, isCloud, serverChoice } from '../lib/api.js';
 import { useStore } from '../lib/store.js';
 
@@ -260,7 +261,7 @@ export function AuthFlow({ onChangeServer }) {
     setError('');
     setLoading(true);
     try {
-      const res = await http('/api/auth/verify', { method: 'POST', body: { phone: sent.phone, code: value, device: navigator.userAgent.includes('Electron') ? 'MessangeGo для Windows' : 'Браузер' } });
+      const res = await http('/api/auth/verify', { method: 'POST', body: { phone: sent.phone, code: value, device: deviceName() } });
       if (res.needs2fa) {
         setTwofa(res);
         setCooldown(res.resendIn);
@@ -332,7 +333,7 @@ export function AuthFlow({ onChangeServer }) {
   }
 
   if (step === 'email') {
-    const device = navigator.userAgent.includes('Electron') ? 'MessangeGo для Windows' : 'Браузер';
+    const device = deviceName();
     const verify2fa = async (value = code) => {
       if (value.length !== 6) return;
       setError('');
@@ -463,7 +464,7 @@ function ProfileSetup({ signupToken, phone, onBack }) {
     setError('');
     setLoading(true);
     try {
-      const res = await http('/api/auth/register', { method: 'POST', body: { signupToken, displayName, username, avatar, device: 'MessangeGo для Windows' } });
+      const res = await http('/api/auth/register', { method: 'POST', body: { signupToken, displayName, username, avatar, device: deviceName() } });
       tokens.set(res.token);
       connect();
     } catch (e) { setError(e.message); setLoading(false); }

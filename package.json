@@ -15,7 +15,8 @@
     "app": "vite build && electron .",
     "dist": "vite build && electron-builder --win nsis portable",
     "site": "node scripts/build-site.mjs",
-    "demo": "electron scripts/demo/record.mjs"
+    "demo": "electron scripts/demo/record.mjs",
+    "dist:linux": "vite build && electron-builder --linux AppImage deb"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.0",
@@ -60,7 +61,8 @@
       "package.json",
       "website",
       "!website/assets/demo.mp4",
-      "!website/assets/demo-4k.mp4"
+      "!website/assets/demo-4k.mp4",
+      "build/icon.png"
     ],
     "asarUnpack": [],
     "win": {
@@ -75,6 +77,35 @@
     },
     "portable": {
       "artifactName": "${productName}-${version}-Portable.${ext}"
+    },
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "icon": "build/icon.png",
+      "category": "Network",
+      "synopsis": "Мессенджер в стиле Material 3",
+      "maintainer": "MessangeGo <mak2016commate-sudo@users.noreply.github.com>",
+      "vendor": "MessangeGo",
+      "executableName": "messangego",
+      "desktop": {
+        "entry": {
+          "Name": "MessangeGo",
+          "Comment": "Чаты, сообщества, голосовой эфир, голосовые и кружки",
+          "Categories": "Network;InstantMessaging;Chat;",
+          "StartupWMClass": "MessangeGo",
+          "Keywords": "chat;messenger;voice;мессенджер;чат;"
+        }
+      }
+    },
+    "appImage": {
+      "artifactName": "${productName}-${version}-x86_64.${ext}"
+    },
+    "deb": {
+      "artifactName": "${productName}-${version}-amd64.${ext}",
+      "packageName": "messangego"
     }
-  }
+  },
+  "homepage": "https://mak2016commate-sudo.github.io/MessangeGo/"
 }

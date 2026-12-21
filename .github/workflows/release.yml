@@ -1,5 +1,5 @@
 # Выпуск версии: запускается сам при каждой отправке кода в main (и по тегу v1.0.1, и кнопкой Run workflow).
-# Собирает установщик для Windows и приложение для iPhone и выкладывает их в GitHub Releases
+# Собирает установщик для Windows, версию для Linux и приложение для iPhone и выкладывает их в GitHub Releases
 # под тегом v<версия из package.json> — оттуда их берёт сайт (кнопки «Скачать»).
 name: Выпуск версии
 
@@ -36,11 +36,49 @@ jobs:
             release/*-Setup.exe
             release/*-Portable.exe
 
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build:web
+      - run: npx electron-builder --linux AppImage deb --publish never
+      - name: Проверка запуска AppImage
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libfuse2t64 > /dev/null
+          # как на обычной Ubuntu 24.04: ограничение песочницы через AppArmor включено
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1 || true
+          chmod +x release/*.AppImage
+          set +e
+          timeout 25 xvfb-run -a release/*.AppImage > appimage.log 2>&1
+          code=$?
+          tail -n 30 appimage.log
+          # 124 — приложение работало, пока его не остановил таймер: значит, запустилось
+          test $code -eq 124
+      - name: Проверка установки .deb
+        run: |
+          sudo apt-get install -y -qq ./release/*.deb > /dev/null
+          set +e
+          timeout 25 xvfb-run -a messangego > deb.log 2>&1
+          code=$?
+          tail -n 30 deb.log
+          test $code -eq 124
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MessangeGo-Linux
+          path: |
+            release/*.AppImage
+            release/*.deb
+
   ios:
     uses: ./.github/workflows/ios.yml
 
   publish:
-    needs: [windows, ios]
+    needs: [windows, linux, ios]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

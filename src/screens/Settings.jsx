@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../lib/store.js';
+import { osName } from '../lib/device.js';
 import { rpc, uploadFiles, fileUrl, getBaseUrl, config } from '../lib/api.js';
 import { Avatar, Button, Dialog, Icon, IconButton, Switch, TextField, Flag, LogoBubbles } from '../components/ui.jsx';
 import { SEED_COLORS, SCHEME_VARIANTS, buildScheme } from '../lib/theme.js';
@@ -656,7 +657,7 @@ function ServerSection() {
           )}
           <div className="card filled body-s row" style={{ alignItems: 'flex-start' }}>
             <Icon name="info" className="primary-text" size={20} />
-            <span>Чтобы подключались из интернета, а не только из локальной сети, откройте порт 3210 на роутере или запустите сервер на VPS командой <code className="md-code">npm run server</code>. При первом запуске Windows может спросить разрешение для брандмауэра — разрешите доступ в частных сетях.</span>
+            <span>Чтобы подключались из интернета, а не только из локальной сети, откройте порт 3210 на роутере или запустите сервер на VPS командой <code className="md-code">npm run server</code>. Если система спросит разрешение для брандмауэра — разрешите доступ в частных сетях.</span>
           </div>
           <div className="card filled body-s row" style={{ alignItems: 'flex-start' }}>
             <Icon name="power_settings_new" className="primary-text" size={20} />
@@ -682,7 +683,7 @@ function AboutSection() {
     <div className="about">
       <div className="about-logo shape-cookie"><LogoBubbles size={60} /></div>
       <div className="display-s">MessangeGo</div>
-      <div className="body-l muted">Версия {__APP_VERSION__} · {window.desktop ? 'Windows' : /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : 'веб'}</div>
+      <div className="body-l muted">Версия {__APP_VERSION__} · {osName()}</div>
       <div className="body-m muted" style={{ maxWidth: 460 }}>Чаты, сообщества с комнатами и эфиром, контакты и звонки — в своём сервере, без посредников. Оформление в духе Material You: цвета подстраиваются под вас.</div>
       <div className="about-keys">
         <div className="title-s">Горячие клавиши</div>

@@ -14,7 +14,7 @@ if (profileArg) {
   app.setPath('userData', app.getPath('userData') + '-' + name);
 }
 
-app.setAppUserModelId('com.messangego.app');
+if (process.platform === 'win32') app.setAppUserModelId('com.messangego.app');
 
 let win = null;
 let hosted = null; // { port, close, addresses }
