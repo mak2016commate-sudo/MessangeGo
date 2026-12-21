@@ -1,0 +1,22 @@
+{
+  "appId": "com.messangego.hub",
+  "appName": "MessangeGo Hub",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#141218"
+  },
+  "plugins": {
+    "StatusBar": {
+      "overlaysWebView": false,
+      "style": "DARK",
+      "backgroundColor": "#141218"
+    },
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  },
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#141218"
+  }
+}

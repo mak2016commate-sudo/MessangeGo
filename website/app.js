@@ -274,54 +274,45 @@
       $('#hubDetected').textContent = 'похоже, у вас ' + names[guess];
       $(`[data-device="${guess}"]`, wiz)?.classList.add('guess');
     }
-    // что скачивать: Hub, если он есть в выпуске, иначе — само приложение
+    // на любом устройстве скачивается MessangeGo Hub — он сам ставит и обновляет MessangeGo
     const PLAN = {
-      windows: () => (FILES['hub-win'] ? { file: FILES['hub-win'], hub: true, how: [
+      windows: () => ({ file: FILES['hub-win'], how: [
         'Откройте скачанный файл — Hub установится в один клик.',
         'Если Windows покажет «Система Windows защитила ваш компьютер», нажмите <b>Подробнее → Выполнить в любом случае</b>.',
         'В Hub нажмите <b>«Установить»</b> — он скачает и поставит MessangeGo, а потом будет обновлять его сам.',
-      ] } : { file: FILES.setup, how: ['Откройте скачанный установщик и следуйте шагам.', 'Если Windows покажет «Система Windows защитила ваш компьютер», нажмите <b>Подробнее → Выполнить в любом случае</b>.'] }),
-      appimage: () => (FILES['hub-linux'] ? { file: FILES['hub-linux'], hub: true, how: [
+      ] }),
+      appimage: () => ({ file: FILES['hub-linux'], how: [
         'Откройте свойства файла и включите <b>«Разрешить запуск как программу»</b> — или в терминале: <code>chmod +x MessangeGo-Hub-*.AppImage</code>.',
         'Запустите его двойным щелчком. Если система попросит FUSE — поставьте пакет <code>libfuse2</code>.',
-        'В Hub нажмите <b>«Установить»</b> — MessangeGo появится в меню приложений.',
-      ] } : { file: FILES.linux, how: ['<code>chmod +x MessangeGo-*.AppImage</code> и запуск двойным щелчком.'] }),
-      deb: () => (FILES['hub-deb'] ? { file: FILES['hub-deb'], hub: true, how: [
+        'В Hub выберите, как ставить MessangeGo (AppImage, .deb или Flatpak), и нажмите <b>«Установить»</b>.',
+      ] }),
+      deb: () => ({ file: FILES['hub-deb'], how: [
         'Откройте файл в «Центре приложений» — или в терминале: <code>sudo apt install ./MessangeGo-Hub-*.deb</code>.',
         'Запустите <b>MessangeGo Hub</b> из меню приложений.',
         'Нажмите <b>«Установить»</b> — Hub поставит MessangeGo и будет его обновлять.',
-      ] } : { file: FILES.deb, how: ['<code>sudo apt install ./MessangeGo-*.deb</code> — и MessangeGo появится в меню.'] }),
-      flatpak: () => ({ file: FILES.flatpak, how: [
-        'Flatpak — это сразу MessangeGo (Hub внутри песочницы Flatpak работать не может).',
-        'Откройте файл в «Центре приложений» (GNOME Software, Discover) или выполните <code>flatpak install MessangeGo-*.flatpak</code>.',
-        'Запуск — из меню или командой <code>flatpak run com.messangego.app</code>. Новые версии: скачайте файл ещё раз и откройте.',
       ] }),
-      android: () => ({ file: FILES.android, how: [
-        'Hub — программа для компьютера, а на телефон сразу скачивается MessangeGo.',
-        'Откройте скачанный файл <b>.apk</b> и разрешите установку из этого источника, если телефон спросит.',
-        'Новая версия: снова нажмите «Скачать Hub» → Android и поставьте поверх — все чаты сохранятся.',
+      android: () => ({ file: FILES['hub-android'], how: [
+        'Откройте скачанный файл <b>MessangeGo-Hub…apk</b> и разрешите установку из браузера, если телефон спросит.',
+        'Откройте <b>MessangeGo Hub</b> и нажмите <b>«Установить»</b> — он скачает MessangeGo и откроет установку.',
+        'Когда выйдет новая версия, Hub покажет кнопку <b>«Обновить»</b>. Чаты сохранятся.',
       ] }),
-      ios: () => ({ file: FILES.ios, how: [
-        'Hub — программа для компьютера, а для iPhone скачивается файл <b>.ipa</b> с MessangeGo.',
-        'Установите <b>Sideloadly</b> на компьютер, подключите iPhone кабелем и перетащите .ipa в окно Sideloadly → Start.',
+      ios: () => ({ file: FILES['hub-ios'], how: [
+        'Hub для iPhone — файл <b>.ipa</b>. Поставьте его через <b>Sideloadly</b> на компьютере: подключите iPhone кабелем, перетащите файл → Start.',
         'На iPhone: <b>Настройки → Основные → VPN и управление устройством</b> → доверять.',
+        'Откройте <b>MessangeGo Hub</b>: он покажет новую версию MessangeGo, скачает её и откроет приложение.',
       ] }),
     };
     const dl = $('#hubAgain');
     const start = (key) => {
       const p = PLAN[key]();
-      if (!p.file) {
-        if (ghRepo) { window.open(`https://github.com/${ghRepo}/releases`, '_blank', 'noopener'); toast('Открываю страницу выпусков на GitHub'); }
-        else toast('Файлы ещё загружаются — попробуйте через пару секунд');
-        return;
-      }
-      $('#hubDoneTitle').textContent = p.hub ? 'Hub скачивается' : 'MessangeGo скачивается';
+      if (!p.file) { toast('Hub для этого устройства ещё выкладывается — попробуйте через пару минут'); return; }
+      $('#hubDoneTitle').textContent = 'MessangeGo Hub скачивается';
       $('#hubFileName').textContent = p.file.name;
       $('#hubFileSize').textContent = p.file.size ? fmtSize(p.file.size) : '';
       dl.href = p.file.url; dl.setAttribute('download', p.file.name);
       dl.click(); // сама загрузка — по ссылке «Скачать ещё раз»
       $('#hubHowto').innerHTML = p.how.map((h) => `<li>${h}</li>`).join('');
-      $('[data-back]', $('[data-step="done"]', wiz)).dataset.back = key === 'appimage' || key === 'deb' || key === 'flatpak' ? 'linux' : 'device';
+      $('[data-back]', $('[data-step="done"]', wiz)).dataset.back = key === 'appimage' || key === 'deb' ? 'linux' : 'device';
       show('done');
       toast('Загрузка началась — ' + p.file.name);
     };
@@ -337,7 +328,7 @@
     // кнопка «Скачать» наверху сразу открывает выбор устройства
     $$('[data-dl-primary]').forEach((a) => a.addEventListener('click', () => setTimeout(() => show('device'), 50)));
   })();
-  const kindOf = (name) => (/hub.*\.exe$/i.test(name) ? 'hub-win' : /hub.*\.appimage$/i.test(name) ? 'hub-linux' : /hub.*\.deb$/i.test(name) ? 'hub-deb' : /setup.*\.exe$/i.test(name) ? 'setup' : /portable.*\.exe$/i.test(name) ? 'portable' : /\.ipa$/i.test(name) ? 'ios' : /\.apk$/i.test(name) ? 'android' : /\.appimage$/i.test(name) ? 'linux' : /\.deb$/i.test(name) ? 'deb' : /\.flatpak$/i.test(name) ? 'flatpak' : 'other');
+  const kindOf = (name) => (/hub.*\.exe$/i.test(name) ? 'hub-win' : /hub.*\.apk$/i.test(name) ? 'hub-android' : /hub.*\.ipa$/i.test(name) ? 'hub-ios' : /hub.*\.appimage$/i.test(name) ? 'hub-linux' : /hub.*\.deb$/i.test(name) ? 'hub-deb' : /setup.*\.exe$/i.test(name) ? 'setup' : /portable.*\.exe$/i.test(name) ? 'portable' : /\.ipa$/i.test(name) ? 'ios' : /\.apk$/i.test(name) ? 'android' : /\.appimage$/i.test(name) ? 'linux' : /\.deb$/i.test(name) ? 'deb' : /\.flatpak$/i.test(name) ? 'flatpak' : 'other');
   // посетитель с Linux — главная кнопка ведёт на версию для Linux
   const onLinux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
   if (/Android/.test(navigator.userAgent)) $('[data-dl-primary]').forEach((a) => { const t = a.querySelector('span:last-child'); if (t) t.textContent = 'Скачать для Android'; });

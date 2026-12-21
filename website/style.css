@@ -502,6 +502,7 @@ h2 { font-size: clamp(2.2rem, 4.6vw, 3.8rem); line-height: 1.05; font-weight: 82
 .hubw-tiles { display: grid; gap: 12px; }
 .hubw-tiles.four { grid-template-columns: repeat(4, 1fr); }
 .hubw-tiles.three { grid-template-columns: repeat(3, 1fr); }
+.hubw-tiles.two { grid-template-columns: repeat(2, 1fr); }
 .hubw-tile { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 20px; border-radius: 28px; border: 0; cursor: pointer; text-align: left; font: inherit; background: var(--s1); color: var(--on); transition: transform 500ms var(--spring), border-radius 500ms var(--spring), box-shadow 300ms, background 300ms; animation: hubwIn 520ms var(--spring) both; }
 .hubw-tile:nth-child(2) { animation-delay: 50ms; } .hubw-tile:nth-child(3) { animation-delay: 100ms; } .hubw-tile:nth-child(4) { animation-delay: 150ms; }
 .hubw-tile .ms { font-size: 34px; color: var(--p); margin-bottom: 10px; transition: transform 500ms var(--spring); }
@@ -529,5 +530,5 @@ h2 { font-size: clamp(2.2rem, 4.6vw, 3.8rem); line-height: 1.05; font-weight: 82
   .hubw-ic { width: 84px; height: 84px; } .hubw-ic img { width: 62px; height: 62px; }
   .hubw-go { justify-self: stretch; justify-content: center; }
   .hubw-tiles.four { grid-template-columns: repeat(2, 1fr); }
-  .hubw-tiles.three { grid-template-columns: 1fr; }
+  .hubw-tiles.three, .hubw-tiles.two { grid-template-columns: 1fr; }
 }
