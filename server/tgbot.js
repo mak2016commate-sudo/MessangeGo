@@ -32,14 +32,15 @@ export function createTgBot({ token, publicUrl, q, app, issueCode, log = console
 
   const codeText = (code) => `🔐 Ваш код MessangeGo: <b>${code}</b>\n\nВведите его в приложении. Код действует ${Math.round(codeTtl / 60000)} минут.\nНикому его не сообщайте — даже если вам пишут «от поддержки».`;
 
-  /** Новый код в чат; предыдущее сообщение с кодом помечаем как устаревшее. */
+  /** Новый код в чат; предыдущее сообщение с кодом удаляем. */
   async function sendCodeTo(chatId, phone) {
     const code = issueCode('+' + phone);
     const prev = q('SELECT last_msg_id FROM tg_links WHERE phone = ?').get('+' + phone)?.last_msg_id;
     const msg = await api('sendMessage', { chat_id: chatId, text: codeText(code), parse_mode: 'HTML', reply_markup: { remove_keyboard: true } });
     q('UPDATE tg_links SET last_msg_id = ? WHERE phone = ?').run(msg.message_id, '+' + phone);
     if (prev && prev !== msg.message_id) {
-      api('editMessageText', { chat_id: chatId, message_id: prev, text: '⌛ Этот код больше не действует — используйте новый, он ниже.' }).catch(() => {});
+      // в чате остаётся только свежий код — чтобы не перепутать
+      api('deleteMessage', { chat_id: chatId, message_id: prev }).catch(() => {});
     }
   }
 

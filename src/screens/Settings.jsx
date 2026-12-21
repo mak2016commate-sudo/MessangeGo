@@ -39,7 +39,7 @@ export function SettingsDialog({ onClose, section: initial }) {
             </button>
           ))}
           <span className="grow" />
-          <button className="set-item state danger" onClick={() => s.openDialog('confirm', { title: 'Выйти из аккаунта?', text: 'Чтобы войти снова, понадобится код из SMS.', confirm: 'Выйти', danger: true, icon: 'logout', onConfirm: async () => { await leaveVoice(); await s.logout(); } })}><span className="set-ic danger"><Icon name="logout" /></span><span className="title-s">Выйти</span></button>
+          <button className="set-item state danger" onClick={() => s.openDialog('confirm', { title: 'Выйти из аккаунта?', text: 'Чтобы войти снова, понадобится код подтверждения по номеру.', confirm: 'Выйти', danger: true, icon: 'logout', onConfirm: async () => { await leaveVoice(); await s.logout(); } })}><span className="set-ic danger"><Icon name="logout" /></span><span className="title-s">Выйти</span></button>
         </nav>
         <div className="settings-content">
           {cur && <div className="row sc-head">{phone && <IconButton icon="arrow_back" tip="Назад" onClick={() => setSection(null)} />}<div className="headline-m grow">{cur[2]}</div>{!phone && <IconButton icon="close" tip="Закрыть (Esc)" onClick={onClose} />}</div>}
@@ -92,7 +92,7 @@ function AccountSection({ go }) {
       </div>
       <div className="label-l muted">Безопасность</div>
       <Row icon="devices" title="Выйти на других устройствах" text="Завершит все сеансы, кроме текущего">
-        <Button variant="outlined" onClick={() => s.openDialog('confirm', { title: 'Завершить другие сеансы?', text: 'На всех остальных устройствах потребуется снова войти по SMS.', confirm: 'Завершить', icon: 'devices', onConfirm: async () => { await rpc('sessions:logoutAll'); s.snack('Остальные сеансы завершены', { icon: 'check' }); } })}>Завершить</Button>
+        <Button variant="outlined" onClick={() => s.openDialog('confirm', { title: 'Завершить другие сеансы?', text: 'На всех остальных устройствах потребуется снова войти по коду.', confirm: 'Завершить', icon: 'devices', onConfirm: async () => { await rpc('sessions:logoutAll'); s.snack('Остальные сеансы завершены', { icon: 'check' }); } })}>Завершить</Button>
       </Row>
     </div>
   );
@@ -254,7 +254,7 @@ function SecurityCard() {
         <div className={'sec-shield shape-cookie' + (me.twofa ? ' on' : '')}><Icon name={me.twofa ? 'verified_user' : 'shield'} filled size={34} /></div>
         <div className="grow">
           <div className="title-l">Защита аккаунта</div>
-          <div className="body-m muted">{me.twofa ? 'Включена двухэтапная проверка: после SMS нужен ещё код с почты.' : 'Привяжите почту и включите двухэтапную проверку — так аккаунт не украдут, даже если узнают код из SMS.'}</div>
+          <div className="body-m muted">{me.twofa ? 'Включена двухэтапная проверка: после кода по номеру нужен ещё код с почты.' : 'Привяжите почту и включите двухэтапную проверку — так аккаунт не украдут, даже если узнают код для входа.'}</div>
         </div>
         <span className={'status-pill ' + (me.twofa ? 'ok' : 'warn')}>{me.twofa ? 'Надёжно' : 'Базовая'}</span>
       </div>
@@ -372,7 +372,7 @@ function DeliverySettings() {
           <TextField label="Номер отправителя (+1…)" value={sms.twilioFrom} onChange={(v) => setSms({ twilioFrom: v })} />
         </>}
         {sms.provider === 'telegram' && <>
-          <div className="dl-hint body-s">Код придёт не по SMS, а сообщением от Telegram — в любой стране, где у человека есть Telegram, примерно за /usr/bin/bash.01. Войдите на <b>gateway.telegram.org</b> своим номером, пополните баланс и скопируйте токен API.</div>
+          <div className="dl-hint body-s">Код придёт не по SMS, а сообщением от Telegram — в любой стране, где у человека есть Telegram, примерно за 0,01 $. Войдите на <b>gateway.telegram.org</b> своим номером, пополните баланс и скопируйте токен API.</div>
           <TextField label="Токен API" type="password" value={sms.telegramToken} onChange={(v) => setSms({ telegramToken: v })} />
         </>}
         {(sms.provider === 'smsru' || sms.provider === 'smsc') && <TextField label="Имя отправителя (необязательно)" support="Нужно заранее согласовать с провайдером, иначе оставьте пустым" value={sms.sender} onChange={(v) => setSms({ sender: v })} maxLength={11} />}
@@ -667,7 +667,7 @@ function ServerSection() {
       )}
       {srv.hosted && window.desktop?.getServerConfig ? <DeliverySettings /> : (
         <>
-          <Row icon="sms" title="SMS с кодами" text={srv.smsMode && srv.smsMode !== 'dev' ? 'Сервер отправляет настоящие SMS' : 'Сервер в тестовом режиме — коды показываются в приложении'} />
+          <Row icon="sms" title="Коды для входа" text={srv.smsMode === 'tgbot' ? 'Коды приходят от бота MessangeGo в Telegram' : srv.smsMode && srv.smsMode !== 'dev' ? 'Сервер отправляет настоящие SMS' : 'Сервер в тестовом режиме — коды показываются в приложении'} />
           <Row icon="forward_to_inbox" title="Письма с кодами" text={srv.mailMode === 'smtp' ? 'Сервер отправляет письма' : 'Почта на сервере не настроена — коды показываются в приложении'} />
         </>
       )}

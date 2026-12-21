@@ -251,7 +251,7 @@ export function AuthFlow({ onChangeServer }) {
     try {
       const res = await http('/api/auth/request-code', { method: 'POST', body: { phone: digits, country } });
       setNotice(step === 'code'
-        ? (res.tgSent ? 'Новый код отправлен в Telegram. Старый больше не действует'
+        ? (res.tgSent ? 'Код отправлен в Telegram — откройте чат с ботом'
           : res.tgPrompted ? 'Бот снова прислал кнопку «Поделиться номером» в Telegram'
           : res.smsMode === 'tgbot' ? 'Откройте Telegram и нажмите «Поделиться номером» — бот пришлёт код' : 'Новый код отправлен')
         : '');
@@ -368,7 +368,7 @@ export function AuthFlow({ onChangeServer }) {
         subtitle={<>В аккаунте включена двухэтапная проверка. Мы отправили письмо с кодом на <b>{twofa.email}</b></>}
         onBack={() => { setStep('phone'); setError(''); setTwofa(null); }}
       >
-        <div className="twofa-badge"><span className="shape-cookie"><Icon name="shield_lock" filled /></span><span className="body-m">Второй шаг защиты: SMS уже подтверждена</span></div>
+        <div className="twofa-badge"><span className="shape-cookie"><Icon name="shield_lock" filled /></span><span className="body-m">Номер подтверждён ✓ Остался второй шаг — код из письма</span></div>
         {twofa.devCode && (
           <div className="dev-card">
             <Icon name="science" filled />

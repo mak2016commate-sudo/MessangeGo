@@ -57,8 +57,6 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
   const cfgStore = createConfigStore(dataDir);
   const sms = createSmsProvider(() => cfgStore.get().sms, log);
   const mailer = createMailer(() => cfgStore.get().mail, log);
-  const signupTickets = new Map(); // ticket -> { phone, country, exp }
-  const loginTickets = new Map(); // ticket -> { userId, exp } — ожидают код с почты
 
   // ───────────────────────── serializers ─────────────────────────
   const publicUser = (u) => u && ({
@@ -202,28 +200,94 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
   // показ кода прямо в приложении позволил бы войти в чужой аккаунт. Разрешить можно ALLOW_DEV_CODES=1.
   const publicServer = !!(process.env.RENDER || process.env.PUBLIC_URL) && process.env.ALLOW_DEV_CODES !== '1';
 
+  // ── коды и билеты входа без хранения ──
+  // Код вычисляется из «назначения» (номер, почта), минуты и секрета сервера (HMAC) и так же проверяется.
+  // Поэтому код, который ушёл в Telegram или на почту, подходит, даже если бесплатный хостинг
+  // успел перезапуститься, уснуть или обновиться между отправкой и вводом.
+  const codeSecret = (() => {
+    if (process.env.CODE_SECRET) return process.env.CODE_SECRET;
+    const env = [process.env.TELEGRAM_BOT_TOKEN, process.env.SUPABASE_KEY, process.env.MAIL_WEBHOOK_SECRET].filter(Boolean).join('|');
+    if (env) return crypto.createHash('sha256').update('mg-codes|' + env).digest('hex');
+    const f = path.join(dataDir, 'code-secret');
+    try { const s = fs.readFileSync(f, 'utf8').trim(); if (s) return s; } catch {}
+    const s = crypto.randomBytes(32).toString('hex');
+    fs.writeFileSync(f, s);
+    return s;
+  })();
+  const STEP = 60 * 1000;
+  const hmac = (s) => crypto.createHmac('sha256', codeSecret).update(s).digest();
+  const codeAt = (purpose, w) => String(hmac(`code|${purpose}|${w}`).readUInt32BE(0) % 1_000_000).padStart(6, '0');
+  // использованные коды: в памяти и в базе (чтобы код нельзя было ввести второй раз и после перезапуска)
+  const usedMem = new Map();
+  const usedCodes = {
+    get: (k) => usedMem.get(k) ?? q('SELECT expires_at FROM used_codes WHERE key = ?').get(k)?.expires_at,
+    set: (k, exp) => { usedMem.set(k, exp); q('INSERT OR REPLACE INTO used_codes (key, expires_at) VALUES (?, ?)').run(k, exp); },
+  };
+  const codeFails = new Map(); // назначение -> { n, until }
+  /** Код для назначения: в пределах минуты — тот же самый (повторная отправка не сбивает с толку). */
+  function newCode(purpose) {
+    const w = Math.floor(now() / STEP);
+    for (let k = 0; k < 3; k++) if (!(usedCodes.get(purpose + '|' + codeAt(purpose, w + k)) > now())) return codeAt(purpose, w + k);
+    return codeAt(purpose, w + 3);
+  }
+  function checkCode(purpose, code, ttl) {
+    const c = String(code || '').replace(/\D/g, '');
+    const f = codeFails.get(purpose);
+    if (f && f.until > now() && f.n >= MAX_CODE_ATTEMPTS) fail('Слишком много неверных попыток. Подождите 10 минут и запросите новый код');
+    const w = Math.floor(now() / STEP);
+    const match = (k) => c.length === 6 && crypto.timingSafeEqual(Buffer.from(codeAt(purpose, w - k)), Buffer.from(c));
+    const live = Math.ceil(ttl / STEP);
+    for (let k = -3; k <= live; k++) {
+      if (!match(k)) continue;
+      const key = purpose + '|' + c;
+      if (usedCodes.get(key) > now()) fail('Этот код уже использован. Запросите новый');
+      usedCodes.set(key, now() + ttl + 5 * STEP);
+      codeFails.delete(purpose);
+      return;
+    }
+    for (let k = live + 1; k <= live + 60; k++) if (match(k)) fail('Срок действия кода истёк. Запросите новый');
+    codeFails.set(purpose, { n: (f && f.until > now() ? f.n : 0) + 1, until: now() + 10 * STEP });
+    fail('Неверный код. Проверьте цифры — или запросите новый');
+  }
+  setInterval(() => {
+    const t = now();
+    for (const [k, v] of usedMem) if (v < t) usedMem.delete(k);
+    if (q('SELECT 1 FROM used_codes WHERE expires_at < ? LIMIT 1').get(t)) q('DELETE FROM used_codes WHERE expires_at < ?').run(t);
+    for (const [k, v] of codeFails) if (v.until < t) codeFails.delete(k);
+  }, 10 * STEP).unref();
+  /** Подписанный билет (шаг с почтой, регистрация) — сервер ничего не хранит, проверяет подпись и срок. */
+  const signTicket = (obj) => {
+    const b = Buffer.from(JSON.stringify(obj)).toString('base64url');
+    return b + '.' + hmac('ticket|' + b).toString('base64url').slice(0, 32);
+  };
+  const readTicket = (t, kind) => {
+    const [b, s] = String(t || '').split('.');
+    if (!b || !s) return null;
+    const good = hmac('ticket|' + b).toString('base64url').slice(0, 32);
+    if (s.length !== good.length || !crypto.timingSafeEqual(Buffer.from(s), Buffer.from(good))) return null;
+    try { const o = JSON.parse(Buffer.from(b, 'base64url').toString('utf8')); return o.k === kind && o.e > now() ? o : null; } catch { return null; }
+  };
+
   // ── коды на почту ──
   async function issueEmailCode(key, userId, email, purpose) {
     if (publicServer && mailer.mode === 'dev') fail('Отправка писем на сервере не настроена. Сообщите владельцу сервера');
     const ex = q('SELECT sent_at FROM email_codes WHERE key = ?').get(key);
     if (ex && now() - ex.sent_at < RESEND_AFTER) fail(`Повторно отправить письмо можно через ${Math.ceil((RESEND_AFTER - (now() - ex.sent_at)) / 1000)} с`);
-    const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+    const code = newCode(`mail|${key}|${String(email).toLowerCase()}`);
     const { devCode } = await mailer.sendCode(email, code, purpose);
     q(`INSERT INTO email_codes (key, user_id, email, code_hash, expires_at, attempts, sent_at) VALUES (?, ?, ?, ?, ?, 0, ?)
        ON CONFLICT(key) DO UPDATE SET user_id = excluded.user_id, email = excluded.email, code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0, sent_at = excluded.sent_at`)
       .run(key, userId, email, sha(key + ':' + code), now() + EMAIL_CODE_TTL, now());
     return { devCode, email: maskEmail(email), resendIn: RESEND_AFTER / 1000, mailMode: mailer.mode };
   }
-  function checkEmailCode(key, code) {
+  /** email — адрес, куда ушло письмо; если не передан, берётся из записи (привязка новой почты). */
+  function checkEmailCode(key, code, email) {
     const row = q('SELECT * FROM email_codes WHERE key = ?').get(key);
-    if (!row || row.expires_at < now()) fail('Код истёк. Отправьте новый');
-    if (row.attempts >= MAX_CODE_ATTEMPTS) fail('Слишком много попыток. Отправьте новый код');
-    if (row.code_hash !== sha(key + ':' + String(code || '').trim())) {
-      q('UPDATE email_codes SET attempts = attempts + 1 WHERE key = ?').run(key);
-      fail('Неверный код');
-    }
+    const to = email || row?.email;
+    if (!to) fail('Код истёк. Отправьте новый');
+    checkCode(`mail|${key}|${String(to).toLowerCase()}`, code, EMAIL_CODE_TTL);
     q('DELETE FROM email_codes WHERE key = ?').run(key);
-    return row;
+    return { ...(row || {}), email: to };
   }
 
   // ── сайт и загрузки ──
@@ -259,9 +323,9 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     return { e164: p.number, country: p.country || country };
   }
 
-  /** Новый код на номер: в базе хранится только его хэш. Бот Telegram вызывает это в момент отправки. */
+  /** Код на номер (вычисляемый, см. newCode). В базе — только время отправки, для паузы «повторить через 30 с». */
   function issuePhoneCode(e164) {
-    const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+    const code = newCode('phone|' + e164);
     q(`INSERT INTO codes (phone, code_hash, expires_at, attempts, sent_at) VALUES (?, ?, ?, 0, ?)
        ON CONFLICT(phone) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0, sent_at = excluded.sent_at`)
       .run(e164, sha(e164 + ':' + code), now() + CODE_TTL, now());
@@ -304,43 +368,36 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
 
   app.post('/api/auth/verify', handler(async (req) => {
     const { e164, country } = parsePhone(req.body.phone, req.body.country);
-    const row = q('SELECT * FROM codes WHERE phone = ?').get(e164);
-    if (!row) fail(tgBot ? 'Код ещё не отправлен. Откройте Telegram и получите код у бота' : 'Код истёк. Запросите новый');
-    if (row.expires_at < now()) fail('Код истёк. Запросите новый');
-    if (row.attempts >= MAX_CODE_ATTEMPTS) fail('Слишком много попыток. Запросите новый код');
-    if (row.code_hash !== sha(e164 + ':' + String(req.body.code || '').trim())) {
-      q('UPDATE codes SET attempts = attempts + 1 WHERE phone = ?').run(e164);
-      fail('Неверный код');
-    }
+    checkCode('phone|' + e164, req.body.code, CODE_TTL);
     q('DELETE FROM codes WHERE phone = ?').run(e164);
     const user = q('SELECT * FROM users WHERE phone = ?').get(e164);
     if (user && user.twofa && user.email) {
-      const t = crypto.randomBytes(24).toString('hex');
-      loginTickets.set(t, { userId: user.id, exp: now() + EMAIL_CODE_TTL });
-      const sent = await issueEmailCode('login:' + t, user.id, user.email, 'login');
+      const t = signTicket({ k: 'login', u: user.id, e: now() + 2 * EMAIL_CODE_TTL });
+      // письмо могли уже отправить минуту назад — тогда просто ждём его, без ошибки «повторно через…»
+      let sent;
+      try { sent = await issueEmailCode('login:' + user.id, user.id, user.email, 'login'); }
+      catch (e) { if (!(e instanceof UserError) || !/Повторно/.test(e.message)) throw e; sent = { email: maskEmail(user.email), resendIn: RESEND_AFTER / 1000, mailMode: mailer.mode }; }
       return { needs2fa: true, loginTicket: t, ...sent };
     }
     if (user) return { token: createSession(user.id, req.body.device), user: privateUser(user) };
-    const ticket = crypto.randomBytes(24).toString('hex');
-    signupTickets.set(ticket, { phone: e164, country, exp: now() + SIGNUP_TTL });
-    return { needsProfile: true, signupToken: ticket };
+    return { needsProfile: true, signupToken: signTicket({ k: 'signup', p: e164, c: country, e: now() + SIGNUP_TTL }) };
   }));
 
   app.post('/api/auth/verify-2fa', handler(async (req) => {
-    const t = loginTickets.get(req.body.loginTicket);
-    if (!t || t.exp < now()) fail('Время входа истекло. Начните заново');
-    checkEmailCode('login:' + req.body.loginTicket, req.body.code);
-    loginTickets.delete(req.body.loginTicket);
-    const user = getUser(t.userId);
-    if (!user) fail('Аккаунт не найден');
+    const t = readTicket(req.body.loginTicket, 'login');
+    if (!t) fail('Время входа истекло. Начните заново');
+    const user = getUser(t.u);
+    if (!user || !user.email) fail('Аккаунт не найден');
+    checkEmailCode('login:' + user.id, req.body.code, user.email);
     return { token: createSession(user.id, req.body.device), user: privateUser(user) };
   }));
 
   app.post('/api/auth/resend-2fa', handler(async (req) => {
-    const t = loginTickets.get(req.body.loginTicket);
-    if (!t || t.exp < now()) fail('Время входа истекло. Начните заново');
-    const user = getUser(t.userId);
-    return issueEmailCode('login:' + req.body.loginTicket, user.id, user.email, 'login');
+    const t = readTicket(req.body.loginTicket, 'login');
+    if (!t) fail('Время входа истекло. Начните заново');
+    const user = getUser(t.u);
+    if (!user || !user.email) fail('Аккаунт не найден');
+    return issueEmailCode('login:' + user.id, user.id, user.email, 'login');
   }));
 
   app.get('/api/auth/username-available', handler(async (req) => {
@@ -351,8 +408,9 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
   }));
 
   app.post('/api/auth/register', handler(async (req) => {
-    const t = signupTickets.get(req.body.signupToken);
-    if (!t || t.exp < now()) fail('Сессия регистрации истекла. Начните заново');
+    const tk = readTicket(req.body.signupToken, 'signup');
+    if (!tk) fail('Сессия регистрации истекла. Начните заново');
+    const t = { phone: tk.p, country: tk.c };
     const username = String(req.body.username || '').trim();
     const displayName = clean(req.body.displayName, 32);
     if (!displayName) fail('Введите имя');
@@ -363,7 +421,6 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     const id = newId();
     q(`INSERT INTO users (id, phone, country, username, display_name, avatar, banner_color, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
       .run(id, t.phone, t.country || '', username, displayName, req.body.avatar || null, palette[crypto.randomInt(0, palette.length)], now());
-    signupTickets.delete(req.body.signupToken);
     return { token: createSession(id, req.body.device), user: privateUser(getUser(id)) };
   }));
 
@@ -387,7 +444,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
   app.post('/api/upload', (req, res, next) => {
     // Загрузка аватара во время регистрации разрешена по signup-токену
     const ticket = req.headers['x-signup-token'];
-    req.uploader = authUser(req) || (ticket && signupTickets.get(ticket)?.exp > now() ? { id: 'signup' } : null);
+    req.uploader = authUser(req) || (ticket && readTicket(ticket, 'signup') ? { id: 'signup' } : null);
     if (!req.uploader) return res.status(401).json({ error: 'Требуется вход' });
     next();
   }, upload.array('files', 10), async (req, res) => {

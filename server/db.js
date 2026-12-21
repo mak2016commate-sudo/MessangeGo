@@ -109,6 +109,10 @@ export function openDb(dataDir, { onWrite } = {}) {
       created_at INTEGER NOT NULL,
       last_msg_id INTEGER             -- последнее сообщение с кодом (старое помечаем «устарел»)
     );
+    CREATE TABLE IF NOT EXISTS used_codes (
+      key TEXT PRIMARY KEY,           -- назначение|код — уже использованный код входа
+      expires_at INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS tg_tickets (
       ticket TEXT PRIMARY KEY,        -- из ссылки t.me/<бот>?start=<билет>
       phone TEXT NOT NULL,            -- +79991234567
