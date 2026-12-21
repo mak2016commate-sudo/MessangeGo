@@ -7,7 +7,7 @@
   <meta name="description" content="MessangeGo — бесплатный мессенджер в стиле Material 3: чаты, сообщества, голосовой эфир, голосовые и кружки. Облачный сервер, вход по номеру с кодом в Telegram и защита почтой. Windows, Linux, Android и iPhone.">
   <meta name="theme-color" content="#121016">
   <link rel="icon" href="assets/icon.png">
-  <link rel="stylesheet" href="style.css?v=13">
+  <link rel="stylesheet" href="style.css?v=14">
 </head>
 <body>
   <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -37,9 +37,9 @@
     <section class="panel" id="home" role="tabpanel">
       <div class="hero">
         <div class="hero-text">
-          <span class="pill reveal"><span class="pulse"></span>Новое в <span data-version>1.1.0</span>: облако, коды в Telegram, голосовые и кружки</span>
+          <span class="pill reveal"><span class="pulse"></span>Новое в <span data-version>1.2.0</span>: Android, Linux и эфир в любой сети</span>
           <h1 class="reveal">Общайтесь<br><span class="grad">по-своему</span></h1>
-          <p class="lead reveal">Чаты, сообщества с комнатами, голосовой эфир, голосовые и кружки — в мессенджере, который выглядит как ваш телефон на Android. Работает через облако: установил, ввёл номер, получил код в Telegram — и вы внутри.</p>
+          <p class="lead reveal">Чаты, сообщества с комнатами, голосовой эфир, голосовые и кружки — в мессенджере, который выглядит как ваш телефон на Android. Работает через облако — общайтесь из любой точки мира, где есть интернет. Установил, ввёл номер, получил код в Telegram — и вы внутри.</p>
           <div class="hero-cta reveal">
             <a class="btn filled lg" href="#download" data-tab-link="download" data-dl-primary>
               <span class="ms">download</span><span>Скачать для Windows</span>
@@ -160,7 +160,7 @@
         <article class="card glow reveal">
           <span class="card-ic c3 cookie"><span class="ms fill">graphic_eq</span></span>
           <h3>Голосовой эфир</h3>
-          <p>Заходите в эфир одним нажатием. Кто говорит — у того аватар меняет форму. Шумоподавление включено.</p>
+          <p>Заходите в эфир одним нажатием. Кто говорит — у того аватар меняет форму. Шумоподавление включено, а ретранслятор соединяет даже через мобильный интернет и строгие сети.</p>
           <div class="eq"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         </article>
         <article class="card glow wide reveal">
@@ -174,6 +174,11 @@
           <h3>Голосовые и кружки</h3>
           <p>Зажмите микрофон — голосовое с волной громкости, скоростью 1,5× и 2×. Или запишите видеокружок с фронтальной камеры — он сам играет в чате без звука, а по нажатию — со звуком.</p>
           <div class="vm-demo"><span class="ms fill">play_arrow</span><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><b>0:07</b><span class="vm-circle"></span></div>
+        </article>
+        <article class="card glow reveal">
+          <span class="card-ic c3 cookie"><span class="ms fill">devices</span></span>
+          <h3>На всех устройствах</h3>
+          <p>Windows, Linux, Android и iPhone. Один аккаунт — войдите тем же номером, и все чаты на месте.</p>
         </article>
         <article class="card glow reveal">
           <span class="card-ic c1 cookie"><span class="ms fill">cloud_done</span></span>
@@ -246,7 +251,7 @@
     <section class="panel" id="download" role="tabpanel" hidden>
       <div class="section-head reveal">
         <span class="eyebrow">Скачать</span>
-        <h2>MessangeGo <span class="grad" data-version-v>1.1.0</span></h2>
+        <h2>MessangeGo <span class="grad" data-version-v>1.2.0</span></h2>
         <p>Выберите, как установить. Аккаунт общий на всех устройствах — войдите тем же номером на компьютере и на iPhone.</p>
       </div>
       <div class="dl-grid">
@@ -351,6 +356,7 @@ MAIL_WEBHOOK_URL=https://script.google.com/…/exec MAIL_WEBHOOK_SECRET=…</cod
       </div>
       <div class="faq">
         <details class="reveal" open><summary>Это бесплатно?<span class="ms">expand_more</span></summary><p>Да. Приложение, облачный сервер и коды в Telegram — бесплатно и без рекламы. Платить нужно, только если на своём сервере вы подключаете обычные SMS, — обычно это несколько рублей за сообщение.</p></details>
+        <details class="reveal"><summary>Можно общаться с человеком из другой страны?<span class="ms">expand_more</span></summary><p>Да. Все приложения подключаются к облаку MessangeGo, поэтому чаты, голосовые, кружки и эфир работают из любой точки мира, где есть интернет — Wi-Fi или мобильный. Если облако долго не открывали, первый вход может занять до минуты: сервер «просыпается».</p></details>
         <details class="reveal"><summary>Как получить код для входа?<span class="ms">expand_more</span></summary><p>После ввода номера нажмите «Открыть Telegram». Бот MessangeGo попросит нажать «Поделиться номером» — так Telegram подтвердит, что номер ваш, — и пришлёт код. В следующий раз код придёт в Telegram сразу. Номер в приложении должен совпадать с номером вашего Telegram.</p></details>
         <details class="reveal"><summary>Что будет, если я потеряю доступ к почте?<span class="ms">expand_more</span></summary><p>При включённой двухэтапной проверке без кода с почты войти на новом устройстве не получится. Поэтому выключите защиту заранее (на устройстве, где вы уже вошли), если меняете почту.</p></details>
         <details class="reveal"><summary>Windows ругается на неизвестного издателя<span class="ms">expand_more</span></summary><p>У приложения пока нет платного сертификата цифровой подписи. Нажмите «Подробнее» и «Выполнить в любом случае». Скачивайте MessangeGo только с этого сайта.</p></details>
@@ -374,7 +380,7 @@ MAIL_WEBHOOK_URL=https://script.google.com/…/exec MAIL_WEBHOOK_SECRET=…</cod
   </footer>
 
   <div class="toast" id="toast"></div>
-  <script src="config.js?v=13"></script>
-  <script src="app.js?v=13"></script>
+  <script src="config.js?v=14"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>
