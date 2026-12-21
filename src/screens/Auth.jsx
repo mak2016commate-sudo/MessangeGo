@@ -289,9 +289,25 @@ export function AuthFlow({ onChangeServer }) {
     return (
       <AuthLayout
         title="Введите код"
-        subtitle={<>{sent.smsMode === 'telegram' ? 'Мы отправили код в Telegram на номер' : 'Мы отправили SMS с кодом на номер'} <b>{formatInternational(sent.phone)}</b></>}
+        subtitle={sent.smsMode === 'tgbot'
+          ? (sent.tgSent
+            ? <>Бот MessangeGo прислал код в Telegram для номера <b>{formatInternational(sent.phone)}</b></>
+            : <>Код для номера <b>{formatInternational(sent.phone)}</b> придёт в Telegram</>)
+          : <>{sent.smsMode === 'telegram' ? 'Мы отправили код в Telegram на номер' : 'Мы отправили SMS с кодом на номер'} <b>{formatInternational(sent.phone)}</b></>}
         onBack={() => { setStep('phone'); setError(''); }}
       >
+        {sent.tgLink && (
+          <div className="tg-card">
+            <div className="tg-logo"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="#fff" d="M9.8 15.6 9.6 19c.4 0 .6-.2.8-.4l1.9-1.8 4 2.9c.7.4 1.3.2 1.5-.7l2.7-12.6c.3-1.1-.4-1.6-1.1-1.3L3.6 9.4c-1.1.4-1.1 1-.2 1.3l4.1 1.3 9.5-6c.4-.3.9-.1.6.2z"/></svg></div>
+            <div className="grow">
+              <div className="title-s">{sent.tgSent ? 'Код уже в Telegram' : 'Получите код в Telegram'}</div>
+              <div className="body-m muted">{sent.tgSent
+                ? 'Откройте чат с ботом MessangeGo — там сообщение с кодом.'
+                : 'Откройте бота и нажмите «Поделиться номером» — так мы убедимся, что номер ваш.'}</div>
+            </div>
+            <a className="btn filled sm tg-open" href={sent.tgLink} target="_blank" rel="noreferrer">Открыть Telegram</a>
+          </div>
+        )}
         {sent.devCode && (
           <div className="dev-card">
             <Icon name="science" filled />

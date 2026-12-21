@@ -1247,3 +1247,11 @@ kbd { font-family: var(--font-mono); font-size: 0.75rem; padding: 2px 8px; borde
 .cm-ring circle { fill: none; stroke: var(--md-sys-color-primary); stroke-width: 2.2; stroke-linecap: round; transition: stroke-dashoffset 250ms linear; }
 .cm-badge { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 10px; background: rgb(0 0 0 / 0.5); color: #fff; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
 .cm-pending, .cm-paused { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 50%; background: rgb(0 0 0 / 0.3); color: #fff; animation: fade-in 200ms; }
+
+/* Коды через Telegram-бота */
+.tg-card { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; padding: 14px 16px; border-radius: 20px; background: var(--md-sys-color-surface-container-high); animation: pop-in 300ms var(--ease-emph-decel); }
+.tg-card .tg-logo { flex: none; width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(160deg, #37AEE2, #1E96C8); box-shadow: 0 4px 14px rgb(42 171 238 / 0.35); }
+.tg-card .btn.tg-open { flex: 1 1 100%; height: 44px; font-size: 0.9375rem; justify-content: center; text-decoration: none; background: #2AABEE; color: #fff; }
+.tg-card .btn.tg-open:hover { filter: brightness(1.08); }
+.tg-card > .grow { flex: 1 1 180px; min-width: 0; }
+

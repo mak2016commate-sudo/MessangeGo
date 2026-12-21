@@ -102,6 +102,12 @@ export function openDb(dataDir, { onWrite } = {}) {
       message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
       PRIMARY KEY (user_id, message_id)
     );
+    CREATE TABLE IF NOT EXISTS tg_links (
+      phone TEXT PRIMARY KEY,         -- номер в формате +79991234567
+      chat_id INTEGER NOT NULL,       -- чат с Telegram-ботом, куда слать коды
+      tg_user_id INTEGER,
+      created_at INTEGER NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS reactions (
       message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

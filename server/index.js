@@ -11,6 +11,7 @@ import { parsePhoneNumberFromString } from 'libphonenumber-js';
 import { openDb, newId } from './db.js';
 import { fileURLToPath } from 'node:url';
 import { createSmsProvider } from './sms.js';
+import { createTgBot } from './tgbot.js';
 import { createMailer } from './mail.js';
 import { createConfigStore } from './config.js';
 
@@ -165,6 +166,12 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
   app.disable('x-powered-by');
   app.use(cors());
   app.use(express.json({ limit: '1mb' }));
+  // Коды на номер через своего Telegram-бота (бесплатно) — если задан TELEGRAM_BOT_TOKEN
+  const tgBot = process.env.TELEGRAM_BOT_TOKEN
+    ? createTgBot({ token: process.env.TELEGRAM_BOT_TOKEN.trim(), publicUrl: process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL, q, app, log, codeTtl: CODE_TTL })
+    : null;
+  tgBot?.init();
+  const phoneMode = () => (tgBot?.active ? 'tgbot' : sms.mode);
   app.use('/uploads', express.static(uploadsDir, { maxAge: '30d', immutable: true }));
   // на хостинге файла может не быть на временном диске — берём его из облака
   if (cloud) app.get('/uploads/:name', async (req, res, next) => {
@@ -188,7 +195,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     }
   };
 
-  app.get('/api/health', (req, res) => res.json({ app: APP_ID, version: SERVER_VERSION, smsMode: sms.mode, mailMode: mailer.mode, storage: cloud ? 'cloud' : 'local' }));
+  app.get('/api/health', (req, res) => res.json({ app: APP_ID, version: SERVER_VERSION, smsMode: phoneMode(), mailMode: mailer.mode, storage: cloud ? 'cloud' : 'local' }));
 
   // ── коды на почту ──
   async function issueEmailCode(key, userId, email, purpose) {
@@ -256,8 +263,12 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     q(`INSERT INTO codes (phone, code_hash, expires_at, attempts, sent_at) VALUES (?, ?, ?, 0, ?)
        ON CONFLICT(phone) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0, sent_at = excluded.sent_at`)
       .run(e164, sha(e164 + ':' + code), now() + CODE_TTL, now());
-    const { devCode } = await sms.send(e164, code);
     const isNew = !q('SELECT 1 FROM users WHERE phone = ?').get(e164);
+    if (tgBot?.active) {
+      const tg = await tgBot.send(e164, code);
+      return { phone: e164, country, isNew, resendIn: RESEND_AFTER / 1000, devCode: null, smsMode: 'tgbot', ...tg };
+    }
+    const { devCode } = await sms.send(e164, code);
     return { phone: e164, country, isNew, resendIn: RESEND_AFTER / 1000, devCode, smsMode: sms.mode };
   }));
 
@@ -427,7 +438,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     }
     const voiceStates = {};
     for (const g of guilds) for (const c of g.channels) if (voice.get(c.id)?.size) voiceStates[c.id] = voiceMembers(c.id);
-    return { me: privateUser(me), users, presence, guilds, dms, friends, lastMessages, previews, unreadCounts, readStates, voice: voiceStates, smsMode: sms.mode, mailMode: mailer.mode };
+    return { me: privateUser(me), users, presence, guilds, dms, friends, lastMessages, previews, unreadCounts, readStates, voice: voiceStates, smsMode: phoneMode(), mailMode: mailer.mode };
   }
 
   function sendGuildToUser(uid, gid) {
