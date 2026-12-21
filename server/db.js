@@ -12,7 +12,7 @@ export function newId() {
   return now.toString(36).padStart(9, '0') + seq.toString(36).padStart(2, '0') + crypto.randomBytes(3).toString('hex');
 }
 
-export function openDb(dataDir) {
+export function openDb(dataDir, { onWrite } = {}) {
   const db = new DatabaseSync(path.join(dataDir, 'messangego.db'));
   db.exec(`
     PRAGMA journal_mode = WAL;
@@ -153,7 +153,14 @@ export function openDb(dataDir) {
   /** Prepared statement cache: q(sql).get/all/run */
   const q = (sql) => {
     let st = cache.get(sql);
-    if (!st) { st = db.prepare(sql); cache.set(sql, st); }
+    if (!st) {
+      const raw = db.prepare(sql);
+      // запись в базу -> облачный снимок (если сервер работает на хостинге)
+      st = onWrite && !/^\s*(SELECT|PRAGMA|WITH\s[\s\S]*\)\s*SELECT)/i.test(sql)
+        ? { get: (...a) => { const r = raw.get(...a); onWrite(); return r; }, all: (...a) => { const r = raw.all(...a); onWrite(); return r; }, run: (...a) => { const r = raw.run(...a); onWrite(); return r; } }
+        : raw;
+      cache.set(sql, st);
+    }
     return st;
   };
   const tx = (fn) => {

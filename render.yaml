@@ -1,0 +1,19 @@
+# Бесплатный сервер MessangeGo на Render (render.com): New → Blueprint → этот репозиторий.
+# Данные хранятся в Supabase Storage (у бесплатного Render диск временный) — см. docs/CLOUD.md.
+services:
+  - type: web
+    name: messangego
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --omit=dev --ignore-scripts
+    startCommand: node server/standalone.js
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false

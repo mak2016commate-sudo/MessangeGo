@@ -46,12 +46,13 @@ export function getLanAddresses() {
   return out;
 }
 
-export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, downloadsDir: dlDir, log = console.log } = {}) {
+export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, downloadsDir: dlDir, log = console.log, cloud = null } = {}) {
   dataDir = dataDir || path.resolve('data');
   const uploadsDir = path.join(dataDir, 'uploads');
   fs.mkdirSync(uploadsDir, { recursive: true });
 
-  const { q, tx } = openDb(dataDir);
+  const { db, q, tx } = openDb(dataDir, { onWrite: cloud?.onWrite });
+  cloud?.attachDb(db);
   const cfgStore = createConfigStore(dataDir);
   const sms = createSmsProvider(() => cfgStore.get().sms, log);
   const mailer = createMailer(() => cfgStore.get().mail, log);
@@ -165,6 +166,13 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
   app.use(cors());
   app.use(express.json({ limit: '1mb' }));
   app.use('/uploads', express.static(uploadsDir, { maxAge: '30d', immutable: true }));
+  // на хостинге файла может не быть на временном диске — берём его из облака
+  if (cloud) app.get('/uploads/:name', async (req, res, next) => {
+    const name = path.basename(req.params.name);
+    try { if (await cloud.fetchUpload(name, path.join(uploadsDir, name))) return res.sendFile(path.join(uploadsDir, name), { maxAge: '30d', immutable: true }); }
+    catch (e) { log('[cloud]', e.message); }
+    next();
+  });
 
   const authUser = (req) => {
     const token = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
@@ -347,7 +355,11 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     req.uploader = authUser(req) || (ticket && signupTickets.get(ticket)?.exp > now() ? { id: 'signup' } : null);
     if (!req.uploader) return res.status(401).json({ error: 'Требуется вход' });
     next();
-  }, upload.array('files', 10), (req, res) => {
+  }, upload.array('files', 10), async (req, res) => {
+    if (cloud) {
+      try { await Promise.all((req.files || []).map((f) => cloud.onUpload(f.path))); }
+      catch (e) { log('[cloud]', e.message); return res.status(502).json({ error: 'Не удалось сохранить файл, попробуйте ещё раз' }); }
+    }
     res.json({
       files: (req.files || []).map((f) => ({
         url: '/uploads/' + f.filename,
