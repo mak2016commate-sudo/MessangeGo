@@ -75,6 +75,8 @@ function cmpSync(a, b) {
 }
 const assetFor = (kind) => {
   if (!S.rel) return null;
+  if (kind === 'hub-appimage') return S.rel.files.find((f) => /^MessangeGo-Hub-.*\.AppImage$/i.test(f.name));
+  if (kind === 'hub-deb') return S.rel.files.find((f) => /^MessangeGo-Hub-.*\.deb$/i.test(f.name));
   const re = { win: /-Setup\.exe$/i, appimage: /\.AppImage$/i, deb: /\.deb$/i, flatpak: /\.flatpak$/i, android: /\.apk$/i, ios: /\.ipa$/i }[kind];
   return S.rel.files.find((f) => re.test(f.name) && !/Hub/i.test(f.name));
 };
@@ -228,22 +230,29 @@ function renderPhones() {
   $('androidVer').textContent = apk ? `Версия ${S.rel.version} · ${mb(apk.size)}` : 'Файл для Android пока не выложен';
   $('iosVer').textContent = ipa ? `Версия ${S.rel.version} · ${mb(ipa.size)}` : 'Файл для iPhone пока не выложен';
   $('saveApk').disabled = !apk; $('saveIpa').disabled = !ipa;
+  // Linux
+  const ha = assetFor('hub-appimage'), hd = assetFor('hub-deb');
+  $('linuxVer').textContent = ha || hd ? `Версия ${S.rel.version}` : 'Hub для Linux пока не выложен';
+  $('szHubAppimage').textContent = ha ? 'Любой дистрибутив · ' + mb(ha.size) : 'Пока не выложен';
+  $('szHubDeb').textContent = hd ? 'Ubuntu, Debian, Mint · ' + mb(hd.size) : 'Пока не выложен';
+  document.querySelectorAll('#page-linux [data-save]').forEach((b) => { b.disabled = !assetFor(b.dataset.save); });
 }
 let phoneBtn = null;
 function phoneProgress(p) {
   if (phoneBtn && p.total) phoneBtn.lastChild.textContent = `Скачиваю… ${Math.round((p.received / p.total) * 100)}%`;
 }
-async function savePhone(btn, kind) {
+async function savePhone(btn, kind, host = btn) {
   const a = assetFor(kind); if (!a || S.phoneBusy) return;
   S.phoneBusy = true; phoneBtn = btn;
   const label = btn.lastChild.textContent;
-  btn.disabled = true;
+  host.disabled = true;
   try { await hub.save(a); toast('Сохранено в папку «Загрузки»'); }
   catch (e) { toast(e.message); }
-  finally { btn.lastChild.textContent = label; btn.disabled = false; S.phoneBusy = false; phoneBtn = null; }
+  finally { btn.lastChild.textContent = label; host.disabled = false; S.phoneBusy = false; phoneBtn = null; }
 }
 $('saveApk').onclick = () => savePhone($('saveApk'), 'android');
 $('saveIpa').onclick = () => savePhone($('saveIpa'), 'ios');
+document.querySelectorAll('#page-linux [data-save]').forEach((b) => { b.onclick = () => savePhone(b.classList.contains('fmt') ? b.querySelector('b') : b, b.dataset.save, b); });
 
 /* ── настройки ── */
 function bindSwitch(el, key) {
@@ -315,6 +324,7 @@ hub.onToast(toast);
   if (location.hash) document.querySelector(`[data-page="${location.hash.slice(1)}"]`)?.click();
   S.info = await hub.info();
   const isWin = S.info.platform === 'win32', isLinux = S.info.platform === 'linux';
+  if (isLinux) $('linuxRail').classList.add('hidden'); // на Linux всё уже на первой вкладке
   $('pcIcon').textContent = isWin ? 'desktop_windows' : isLinux ? 'terminal' : 'computer';
   $('osLine').textContent = isWin ? 'Windows' : isLinux ? 'Linux' : 'Компьютер';
   $('hubVer').textContent = 'Версия ' + S.info.hubVersion;

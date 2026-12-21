@@ -18,6 +18,7 @@
 <div class="shell">
   <nav class="rail" aria-label="Устройства">
     <button class="rail-item selected" data-page="pc"><span class="rail-ic"><span class="ms" id="pcIcon">computer</span></span><span id="pcLabel">Компьютер</span></button>
+    <button class="rail-item" data-page="linux" id="linuxRail"><span class="rail-ic"><span class="ms">terminal</span></span>Linux</button>
     <button class="rail-item" data-page="android"><span class="rail-ic"><span class="ms">android</span></span>Android</button>
     <button class="rail-item" data-page="ios"><span class="rail-ic"><span class="ms">phone_iphone</span></span>iPhone</button>
     <span class="grow"></span>
@@ -97,6 +98,31 @@
           </ol>
           <div class="note"><span class="ms">info</span><span>Обновить телефон с компьютера нельзя — Android не разрешает. Когда выйдет новая версия, отсканируйте код ещё раз и поставьте поверх: все чаты сохранятся.</span></div>
           <div class="actions"><button class="btn tonal" id="saveApk"><span class="ms">download</span>Скачать APK на компьютер</button></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Linux -->
+    <section class="page" id="page-linux">
+      <div class="phone-grid">
+        <div class="card qr-card linux-card">
+          <div class="tux"><span class="ms">terminal</span></div>
+          <div class="qr-caption">Файлы сохранятся в «Загрузки»</div>
+        </div>
+        <div class="card steps-card">
+          <div class="overline">Linux</div>
+          <h2>MessangeGo Hub для Linux</h2>
+          <p class="muted" id="linuxVer">Версия —</p>
+          <div class="fmt-grid">
+            <button class="fmt" data-save="hub-appimage"><span class="ms">deployed_code</span><b>Hub · AppImage</b><small id="szHubAppimage">Любой дистрибутив</small></button>
+            <button class="fmt" data-save="hub-deb"><span class="ms">install_desktop</span><b>Hub · .deb</b><small id="szHubDeb">Ubuntu, Debian, Mint</small></button>
+          </div>
+          <ol class="steps">
+            <li><b>Скачайте Hub</b> и перенесите файл на компьютер с Linux (флешка, облако)</li>
+            <li><b>AppImage:</b> Свойства → «Разрешить запуск как программу». <b>.deb:</b> откройте в «Центре приложений»</li>
+            <li>В Hub выберите <b>AppImage, .deb или Flatpak</b> и нажмите <b>«Установить»</b></li>
+          </ol>
+          <div class="note"><span class="ms">info</span><span>Нужен сразу MessangeGo без Hub? Скачайте его здесь: <button class="link-btn" data-save="appimage">AppImage</button> · <button class="link-btn" data-save="deb">.deb</button> · <button class="link-btn" data-save="flatpak">Flatpak</button></span></div>
         </div>
       </div>
     </section>
