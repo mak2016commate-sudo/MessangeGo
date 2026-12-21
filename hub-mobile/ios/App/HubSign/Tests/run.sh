@@ -42,18 +42,39 @@ swift test 2>&1 | tee "$T/test.log" | tail -n 60 || {
   exit 1
 }
 
+BAD=0
+bad() { echo "::error::$1"; BAD=1; }
+
+# права прямо из подписи внутри программы (без codesign): блок 0xfade7171 = XML с правами
+cat > "$T/ents.py" <<'PY'
+import plistlib, struct, sys
+b = open(sys.argv[1], "rb").read()
+i = b.rfind(b"\xfa\xde\x71\x71")
+if i < 0: sys.exit("блока с правами нет")
+n = struct.unpack(">I", b[i + 4:i + 8])[0]
+d = plistlib.loads(b[i + 8:i + n])
+print(d)
+if d.get("application-identifier") != "HUBTEST001.*" or d.get("com.apple.developer.team-identifier") != "HUBTEST001" or d.get("get-task-allow") is not False:
+    sys.exit("права не совпадают с профилем")
+PY
+
 for f in modern legacy; do
   mkdir "$T/$f" && ditto -x -k "$T/signed-$f.p12.ipa" "$T/$f"
   APP=$(ls -d "$T/$f"/Payload/*.app)
-  cmp -s "$APP/embedded.mobileprovision" "$T/test.mobileprovision" || fail "$f: внутри нет профиля"
-  test -x "$APP/App" || fail "$f: программа не запускаемая"
-  codesign -dvv "$APP" > "$T/info.txt" 2>&1 || fail "$f: подпись не читается: $(head -c 200 "$T/info.txt")"
-  grep -q "Identifier=com.messangego.app" "$T/info.txt" || fail "$f: не тот идентификатор"
-  grep -q "TeamIdentifier=HUBTEST001" "$T/info.txt" || fail "$f: не та команда"
-  codesign -d --entitlements - --xml "$APP" 2>/dev/null | grep -q "HUBTEST001" || fail "$f: нет прав из профиля"
+  cmp -s "$APP/embedded.mobileprovision" "$T/test.mobileprovision" || bad "$f: внутри нет профиля"
+  grep -q "embedded.mobileprovision" "$APP/_CodeSignature/CodeResources" || bad "$f: профиль не учтён в подписи"
+  test -x "$APP/App" || bad "$f: программа не запускаемая"
+  codesign -dvv "$APP" > "$T/info.txt" 2>&1 || bad "$f: подпись не читается: $(head -c 200 "$T/info.txt")"
+  grep -q "Identifier=com.messangego.app" "$T/info.txt" || bad "$f: не тот идентификатор"
+  grep -q "TeamIdentifier=HUBTEST001" "$T/info.txt" || bad "$f: не та команда"
+  python3 -I "$T/ents.py" "$APP/App" > "$T/ents.txt" 2>&1 || bad "$f: права: $(tr '\n' ' ' < "$T/ents.txt" | head -c 400)"
+  RC=0; codesign -d --entitlements - --xml "$APP" > "$T/cs.xml" 2> "$T/cs.err" || RC=$?
+  grep -q "HUBTEST001" "$T/cs.xml" || bad "$f: codesign не показал права (код $RC): $(tr '\n' ' ' < "$T/cs.err" | head -c 300) / $(tr -d '\0' < "$T/cs.xml" | tr '\n' ' ' | head -c 200)"
   # целостность: недоверие к тестовому сертификату допустимо, испорченные файлы — нет
   V=$(codesign --verify --deep --strict --verbose=2 "$APP" 2>&1 || true)
+  V=${V//"$T"/}
   echo "::notice::$f: ${V//$'\n'/ | }"
-  if echo "$V" | grep -qiE "modified|altered|missing|invalid signature|invalid resource|not signed|sealed|unsealed"; then fail "$f: подпись не сходится с файлами"; fi
+  if grep -qiE "modified|altered|missing|invalid signature|invalid resource|not signed|sealed" <<< "$V"; then bad "$f: подпись не сходится с файлами"; fi
 done
+[ "$BAD" = 0 ] || exit 1
 echo "::notice::Подпись проверена: новый и старый .p12"
