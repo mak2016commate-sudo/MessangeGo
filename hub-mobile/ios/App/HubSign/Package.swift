@@ -4,7 +4,7 @@ import PackageDescription
 
 let package = Package(
     name: "HubSign",
-    platforms: [.iOS(.v16)],
+    platforms: [.iOS(.v16), .macOS(.v13)],
     products: [
         .library(name: "HubSign", targets: ["HubSign"])
     ],
@@ -19,6 +19,8 @@ let package = Package(
                 .product(name: "Zsign", package: "zsign"),
                 .product(name: "ZIPFoundation", package: "ZIPFoundation")
             ]
-        )
+        ),
+        // проверка на Mac в GitHub Actions: подписывает настоящий .ipa одноразовым тестовым сертификатом
+        .testTarget(name: "HubSignTests", dependencies: ["HubSign", .product(name: "ZIPFoundation", package: "ZIPFoundation")])
     ]
 )

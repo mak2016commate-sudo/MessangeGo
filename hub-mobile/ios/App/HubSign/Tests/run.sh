@@ -1,0 +1,58 @@
+#!/bin/bash
+# Проверка подписи на Mac: одноразовый самоподписанный сертификат + настоящий .ipa MessangeGo.
+# Такой подписи iPhone не поверит — здесь проверяется, что .ipa подписывается целиком и правильно собирается.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ZS=../Vendor/zsign
+T=$(mktemp -d); export HUB_TEST_DIR="$T"
+SSL="$(brew --prefix openssl@3)/bin/openssl"
+fail() { echo "::error::$1"; exit 1; }
+
+gh release download -R mak2016commate-sudo/MessangeGo -p MessangeGo-iOS.ipa -O "$T/app.ipa"
+
+"$SSL" req -x509 -newkey rsa:2048 -nodes -days 30 -subj "/UID=HUBTEST001/CN=Hub Test Signer/OU=HUBTEST001/O=Hub Test" \
+  -addext "keyUsage=critical,digitalSignature" -addext "extendedKeyUsage=critical,codeSigning" \
+  -keyout "$T/key.pem" -out "$T/cert.pem" 2>/dev/null
+"$SSL" pkcs12 -export -inkey "$T/key.pem" -in "$T/cert.pem" -passout pass:1 -out "$T/modern.p12"
+"$SSL" pkcs12 -export -legacy -inkey "$T/key.pem" -in "$T/cert.pem" -passout pass:1 -out "$T/legacy.p12"
+"$SSL" pkcs12 -export -inkey "$T/key.pem" -in "$T/cert.pem" -passout pass: -out "$T/nopass.p12"
+CERT=$("$SSL" x509 -in "$T/cert.pem" -outform DER | base64 | tr -d '\n')
+cat > "$T/profile.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Name</key><string>Hub Test</string>
+<key>TeamName</key><string>Hub Test</string>
+<key>TeamIdentifier</key><array><string>HUBTEST001</string></array>
+<key>ApplicationIdentifierPrefix</key><array><string>HUBTEST001</string></array>
+<key>ExpirationDate</key><date>2099-01-01T00:00:00Z</date>
+<key>DeveloperCertificates</key><array><data>$CERT</data></array>
+<key>Entitlements</key><dict><key>application-identifier</key><string>HUBTEST001.*</string><key>com.apple.developer.team-identifier</key><string>HUBTEST001</string><key>get-task-allow</key><false/></dict>
+</dict></plist>
+PLIST
+"$SSL" cms -sign -binary -nodetach -noindef -outform DER -signer "$T/cert.pem" -inkey "$T/key.pem" -in "$T/profile.plist" -out "$T/test.mobileprovision"
+
+# библиотека подписывает только сертификатами Apple; на время проверки разрешаем тестовый
+trap 'git -C "$ZS" checkout -q -- src/openssl.cpp' EXIT
+sed -i '' 's/0x9b16b75c == issuerHash/true/' "$ZS/src/openssl.cpp"
+
+swift test 2>&1 | tee "$T/test.log" | tail -n 60 || {
+  grep -E "error:|fatal|Fatal|signal|crash" "$T/test.log" | sort -u | head -20 | while IFS= read -r l; do echo "::error::${l:0:300}"; done
+  exit 1
+}
+
+for f in modern legacy; do
+  mkdir "$T/$f" && ditto -x -k "$T/signed-$f.p12.ipa" "$T/$f"
+  APP=$(ls -d "$T/$f"/Payload/*.app)
+  cmp -s "$APP/embedded.mobileprovision" "$T/test.mobileprovision" || fail "$f: внутри нет профиля"
+  test -x "$APP/App" || fail "$f: программа не запускаемая"
+  codesign -dvv "$APP" > "$T/info.txt" 2>&1 || fail "$f: подпись не читается: $(head -c 200 "$T/info.txt")"
+  grep -q "Identifier=com.messangego.app" "$T/info.txt" || fail "$f: не тот идентификатор"
+  grep -q "TeamIdentifier=HUBTEST001" "$T/info.txt" || fail "$f: не та команда"
+  codesign -d --entitlements - --xml "$APP" 2>/dev/null | grep -q "HUBTEST001" || fail "$f: нет прав из профиля"
+  # целостность: недоверие к тестовому сертификату допустимо, испорченные файлы — нет
+  V=$(codesign --verify --deep --strict --verbose=2 "$APP" 2>&1 || true)
+  echo "::notice::$f: ${V//$'\n'/ | }"
+  if echo "$V" | grep -qiE "modified|altered|missing|invalid signature|invalid resource|not signed|sealed|unsealed"; then fail "$f: подпись не сходится с файлами"; fi
+done
+echo "::notice::Подпись проверена: новый и старый .p12"

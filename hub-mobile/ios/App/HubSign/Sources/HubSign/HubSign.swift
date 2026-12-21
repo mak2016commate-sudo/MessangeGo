@@ -58,18 +58,6 @@ public enum HubSign {
         return (try? PropertyListSerialization.propertyList(from: plistData, options: [], format: nil)) as? [String: Any]
     }
 
-    /// Какой bundle id подойдёт к этому профилю. Звёздочка — оставляем свой.
-    public static func bundleId(for profile: [String: Any], original: String) -> String {
-        let ent = profile["Entitlements"] as? [String: Any] ?? [:]
-        let full = ent["application-identifier"] as? String ?? ""
-        let prefixes = profile["ApplicationIdentifierPrefix"] as? [String] ?? []
-        var appId = full
-        for p in prefixes where appId.hasPrefix(p + ".") { appId = String(appId.dropFirst(p.count + 1)) }
-        if appId.isEmpty || appId == "*" { return original }
-        if appId.hasSuffix(".*") { return String(appId.dropLast(2)) + ".messangego" }
-        return appId
-    }
-
     // MARK: подпись
 
     public struct Signed {
@@ -79,12 +67,19 @@ public enum HubSign {
         public let name: String
     }
 
-    /// Распаковывает .ipa, подписывает приложение и собирает новый .ipa
+    /// Подписывает .ipa сохранённым сертификатом человека
     public static func sign(ipa: URL, stage: (String) -> Void) throws -> Signed {
         let fm = FileManager.default
         guard fm.fileExists(atPath: p12URL.path), fm.fileExists(atPath: provisionURL.path) else {
             throw Failure.message("Сначала добавьте сертификат")
         }
+        return try sign(ipa: ipa, p12: p12URL, provision: provisionURL, password: Keychain.password() ?? "", stage: stage)
+    }
+
+    /// Распаковывает .ipa, подписывает приложение и собирает новый .ipa.
+    /// Идентификатор приложения не меняем: иначе MessangeGo мог бы встать поверх Hub, а обновление — рядом со старой версией.
+    public static func sign(ipa: URL, p12: URL, provision: URL, password: String, stage: (String) -> Void) throws -> Signed {
+        let fm = FileManager.default
         let work = fm.temporaryDirectory.appendingPathComponent("hubsign", isDirectory: true)
         try? fm.removeItem(at: work)
         try fm.createDirectory(at: work, withIntermediateDirectories: true)
@@ -99,28 +94,33 @@ public enum HubSign {
         let app = payload.appendingPathComponent(appName, isDirectory: true)
         let infoURL = app.appendingPathComponent("Info.plist")
         let info = NSDictionary(contentsOf: infoURL) as? [String: Any] ?? [:]
-        let original = info["CFBundleIdentifier"] as? String ?? "com.messangego.app"
+        guard let bundleId = info["CFBundleIdentifier"] as? String else { throw Failure.message("В файле нет описания приложения") }
         let version = info["CFBundleShortVersionString"] as? String ?? "1.0"
         let name = info["CFBundleDisplayName"] as? String ?? "MessangeGo"
-        let profile = (try? Data(contentsOf: provisionURL)).flatMap(profileInfo) ?? [:]
-        let newId = bundleId(for: profile, original: original)
 
         stage("sign")
+        // removeProvision в этой библиотеке значит обратное: true — ПОЛОЖИТЬ embedded.mobileprovision в приложение.
+        // completion обязателен: библиотека вызывает его без проверки, без него приложение вылетает.
         let ok = Zsign.sign(
             appPath: app.path,
-            provisionPath: provisionURL.path,
-            p12Path: p12URL.path,
-            p12Password: Keychain.password() ?? "",
-            customIdentifier: newId == original ? "" : newId
+            provisionPath: provision.path,
+            p12Path: p12.path,
+            p12Password: password,
+            removeProvision: true,
+            completion: { _ in }
         )
-        guard ok else { throw Failure.message("Не получилось подписать. Проверьте, что сертификат и профиль от одной учётной записи и не отозваны.") }
+        guard ok else { throw Failure.message("Не получилось подписать. Проверьте, что сертификат и профиль от одной учётной записи.") }
+        guard fm.fileExists(atPath: app.appendingPathComponent("embedded.mobileprovision").path),
+              fm.fileExists(atPath: app.appendingPathComponent("_CodeSignature/CodeResources").path) else {
+            throw Failure.message("Подпись получилась неполной — попробуйте ещё раз")
+        }
 
         stage("zip")
         let out = work.appendingPathComponent("MessangeGo-signed.ipa")
         do { try fm.zipItem(at: payload, to: out, shouldKeepParent: true, compressionMethod: .deflate) }
         catch { throw Failure.message("Не удалось собрать файл: \(error.localizedDescription)") }
         try? fm.removeItem(at: unpacked)
-        return Signed(ipa: out, bundleId: newId, version: version, name: name)
+        return Signed(ipa: out, bundleId: bundleId, version: version, name: name)
     }
 }
 

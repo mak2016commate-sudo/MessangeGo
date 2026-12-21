@@ -149,7 +149,6 @@ public class HubPlugin: CAPPlugin, CAPBridgedPlugin, URLSessionDownloadDelegate 
         r["name"] = p["Name"] as? String ?? ""
         r["team"] = p["TeamName"] as? String ?? ""
         if let d = p["ExpirationDate"] as? Date { r["expires"] = ISO8601DateFormatter().string(from: d) }
-        r["bundleId"] = HubSign.bundleId(for: p, original: "com.messangego.app")
         r["hasPassword"] = !(Keychain.password() ?? "").isEmpty
         return r
     }

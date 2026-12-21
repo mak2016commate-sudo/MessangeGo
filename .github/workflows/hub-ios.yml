@@ -36,6 +36,11 @@ jobs:
         run: |
           git clone -q https://github.com/claration/zsign hub-mobile/ios/App/Vendor/zsign
           git -C hub-mobile/ios/App/Vendor/zsign checkout -q c4ba9da4283031c07efa03bce42c4b8602d22e73
+      # настоящая подпись настоящего .ipa одноразовым сертификатом — до выкладки, а не на телефоне у людей
+      - name: Проверка подписи
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash hub-mobile/ios/App/HubSign/Tests/run.sh
       - name: Сборка .app (без подписи)
         working-directory: hub-mobile/ios/App
         run: |

@@ -18,7 +18,7 @@
   let readyIpa = null;   // скачанный .ipa для приложения подписи
   let cert = null;       // сертификат человека на iPhone
 
-  const toast = (t) => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 3200); };
+  const toast = (t) => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), Math.max(3200, t.length * 75)); };
   const fmt = (b) => (b / 1048576).toFixed(1).replace('.', ',') + ' МБ';
   const cmp = (a, b) => {
     const pa = String(a || '0').split('.').map((x) => parseInt(x, 10) || 0), pb = String(b || '0').split('.').map((x) => parseInt(x, 10) || 0);
@@ -126,8 +126,9 @@
     if (!quiet) { spin(true); ring(0); $('title').textContent = 'Проверяю…'; $('status').textContent = 'Узнаю последнюю версию MessangeGo'; setMain('hourglass', 'Подождите', false); }
     try {
       if (Hub) info = await Hub.info();
-      if (iosNative) cert = await Hub.certInfo().catch(() => ({ has: false }));
-      rel = await getRelease();
+      // сертификат и новую версию проверяем одновременно, чтобы не ждать дважды
+      const [c, r] = await Promise.all([iosNative ? Hub.certInfo().catch(() => ({ has: false })) : null, getRelease()]);
+      cert = c; rel = r;
       render();
     } catch (e) {
       spin(false);
@@ -215,7 +216,6 @@
     }
     if (cert.checked) list.push(cert.revoked ? ['gpp_bad', 'Отозван Apple', false] : ['verified', 'Действует', true]);
     if (cert.problem) list.push(['error', cert.problem, false]);
-    if (cert.bundleId && cert.bundleId !== 'com.messangego.app') list.push(['tag', cert.bundleId, false]);
     $('certChips').innerHTML = list.map(([ic, t, ok]) => `<span class="chip${ok ? ' ok' : cert.revoked && ic === 'gpp_bad' ? ' bad' : ''}"><span class="ms">${ic}</span>${t}</span>`).join('');
   }
   const readB64 = (file) => new Promise((res, rej) => {
