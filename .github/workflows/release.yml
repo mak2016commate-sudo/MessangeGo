@@ -179,7 +179,14 @@ jobs:
         working-directory: android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon -q
+          # загрузка Gradle и библиотек иногда обрывается — до трёх попыток, причина видна в отчёте
+          for i in 1 2 3; do
+            if ./gradlew assembleRelease --no-daemon -q > "$RUNNER_TEMP/gradle.log" 2>&1; then exit 0; fi
+            tail -n 60 "$RUNNER_TEMP/gradle.log"
+            echo "::warning::Попытка $i: $(grep -vE '^[[:space:]]*(at |$)' "$RUNNER_TEMP/gradle.log" | head -n 12 | cut -c1-300 | tr '\n' '|')"
+            sleep 20
+          done
+          exit 1
       - name: Название файла
         run: |
           mkdir -p out
@@ -226,7 +233,14 @@ jobs:
         working-directory: hub-mobile/android
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon -q
+          # загрузка Gradle и библиотек иногда обрывается — до трёх попыток, причина видна в отчёте
+          for i in 1 2 3; do
+            if ./gradlew assembleRelease --no-daemon -q > "$RUNNER_TEMP/gradle.log" 2>&1; then exit 0; fi
+            tail -n 60 "$RUNNER_TEMP/gradle.log"
+            echo "::warning::Попытка $i: $(grep -vE '^[[:space:]]*(at |$)' "$RUNNER_TEMP/gradle.log" | head -n 12 | cut -c1-300 | tr '\n' '|')"
+            sleep 20
+          done
+          exit 1
       - run: |
           mkdir -p out
           cp hub-mobile/android/app/build/outputs/apk/release/app-release.apk "out/MessangeGo-Hub-$V-Android.apk"

@@ -19,7 +19,7 @@ on:
 
 jobs:
   ios:
-    runs-on: macos-latest
+    runs-on: macos-15-intel # Mac на Apple Silicon у GitHub часто перегружены
     env:
       ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
     steps:
