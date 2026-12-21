@@ -7,7 +7,7 @@
   <meta name="description" content="MessangeGo — бесплатный мессенджер в стиле Material 3: чаты, сообщества, голосовой эфир, голосовые и кружки. Облачный сервер, вход по номеру с кодом в Telegram и защита почтой. Windows, Linux, Android и iPhone.">
   <meta name="theme-color" content="#121016">
   <link rel="icon" href="assets/icon.png">
-  <link rel="stylesheet" href="style.css?v=19">
+  <link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
   <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -38,7 +38,7 @@
     <section class="panel" id="home" role="tabpanel">
       <div class="hero">
         <div class="hero-text">
-          <span class="pill reveal"><span class="pulse"></span>Новое в <span data-version>1.4.1</span>: видеозвонки, архив, чёрный список и подарок Plus</span>
+          <span class="pill reveal"><span class="pulse"></span>Новое в <span data-version>1.5.0</span>: свои каналы, закреплённые чаты и MessangeGo Hub</span>
           <h1 class="reveal">Общайтесь<br><span class="grad">по-своему</span></h1>
           <p class="lead reveal">Чаты, сообщества с комнатами, голосовой эфир, голосовые и кружки — в мессенджере, который выглядит как ваш телефон на Android. Работает через облако — общайтесь из любой точки мира, где есть интернет. Установил, ввёл номер, получил код в Telegram — и вы внутри.</p>
           <div class="hero-cta reveal">
@@ -295,10 +295,22 @@
     <section class="panel" id="download" role="tabpanel" hidden>
       <div class="section-head reveal">
         <span class="eyebrow">Скачать</span>
-        <h2>MessangeGo <span class="grad" data-version-v>1.4.1</span></h2>
+        <h2>MessangeGo <span class="grad" data-version-v>1.5.0</span></h2>
         <p>Выберите, как установить. Аккаунт общий на всех устройствах — войдите тем же номером на компьютере и на iPhone.</p>
       </div>
       <div class="dl-grid">
+        <article class="dl-card hub-card glow reveal" id="hubCard" hidden>
+          <span class="badge">Новое</span>
+          <span class="dl-ic cookie"><span class="ms fill">rocket_launch</span></span>
+          <div class="hub-text">
+            <h3>MessangeGo Hub — установка и обновления одной кнопкой</h3>
+            <p>Маленькое приложение: само находит MessangeGo на компьютере, ставит его, обновляет до новой версии (можно автоматически) и запускает. Для телефонов показывает QR-код со ссылкой на файл.</p>
+          </div>
+          <div class="dl-pair">
+            <a class="btn filled lg" data-file="hub-win" href="#"><span class="ms">desktop_windows</span>Hub для Windows</a>
+            <a class="btn tonal lg" data-file="hub-linux" href="#"><span class="ms">terminal</span>Hub для Linux</a>
+          </div>
+        </article>
         <article class="dl-card main glow reveal">
           <span class="badge">Рекомендуем</span>
           <span class="dl-ic cookie"><span class="ms fill">install_desktop</span></span>
@@ -422,11 +434,12 @@ MAIL_WEBHOOK_URL=https://script.google.com/…/exec MAIL_WEBHOOK_SECRET=…</cod
       <a href="#download" data-tab-link="download">Скачать</a>
       <a href="#security" data-tab-link="security">Защита</a>
       <a href="#faq" data-tab-link="faq">Вопросы</a>
+      <a href="https://t.me/MessangeGo" target="_blank" rel="noopener">Telegram @MessangeGo</a>
     </div>
   </footer>
 
   <div class="toast" id="toast"></div>
   <script src="config.js?v=19"></script>
-  <script src="app.js?v=19"></script>
+  <script src="app.js?v=20"></script>
 </body>
 </html>

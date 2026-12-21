@@ -164,6 +164,7 @@ function recorderWindow() {
 
 /* ───────────────────────── «режиссёр» ───────────────────────── */
 async function main() {
+  if (process.env.DEMO_RENDER) return renderOnly(process.env.DEMO_RENDER);
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mg-demo-'));
   const srv = await startServer({ port: PORT, host: '127.0.0.1', dataDir, log: () => {} });
   const base = `http://localhost:${PORT}`;
@@ -497,19 +498,41 @@ async function main() {
   await srv.close?.();
   win.destroy();
 
+  const plan = { duration: nominalDuration, realDuration: duration, fw, fh, frames: frameTimes, events, sync: syncPoints, onDisk };
+  fs.writeFileSync(path.join(work, 'plan.json'), JSON.stringify(plan));
+  log('план сохранён — если монтаж упадёт, повторить без новой съёмки: DEMO_RENDER=' + work + ' npm run demo');
+  await montage(rec, work, plan);
+}
+
+async function renderOnly(work) {
+  const plan = JSON.parse(fs.readFileSync(path.join(work, 'plan.json'), 'utf8'));
+  const recReady = new Promise((r) => ipcMain.once('rec:ready', (e, info) => r(info)));
+  const rec = recorderWindow();
+  rec.webContents.on('console-message', (e) => { if (e.level === 'error' || e.level === 3) log('recorder:', e.message); });
+  await rec.loadFile(path.join(__dirname, 'recorder.html'));
+  await recReady;
+  log('только монтаж: ' + work);
+  await montage(rec, work, plan);
+}
+
+async function montage(rec, work, plan) {
+  const framesDir = path.join(work, 'frames');
+  const onDisk = plan.onDisk || fs.readdirSync(framesDir).length;
   /* ── монтаж и кодирование ── */
   const audioPath = path.join(work, 'audio.wav');
   const out4k = path.join(work, 'demo.mp4');
-  let enc = null;
+  let enc = null, encEnded = false;
   ipcMain.handle('rec:frame', (e, i) => fs.readFileSync(path.join(framesDir, String(Math.min(i, onDisk - 1)).padStart(6, '0') + '.jpg')));
   ipcMain.handle('rec:poster', (e, buf) => { fs.writeFileSync(path.join(OUT_DIR, 'demo-poster.jpg'), Buffer.from(buf)); });
   ipcMain.handle('rec:audio', (e, buf) => {
     fs.writeFileSync(audioPath, Buffer.from(buf));
     enc = spawn(FFMPEG, ['-y', '-hide_banner', '-loglevel', 'error',
-      '-f', 'image2pipe', '-framerate', '60', '-c:v', 'mjpeg', '-i', '-', '-i', audioPath,
-      '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'medium', '-threads', '4', '-x264-params', 'rc-lookahead=20', '-crf', '21', '-tune', 'animation',
-      '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-level', '5.2', '-g', '120', '-keyint_min', '60', '-r', '60',
+      '-f', 'image2pipe', '-framerate', '30', '-c:v', 'mjpeg', '-i', '-', '-i', audioPath,
+      '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'medium', '-threads', '3', '-x264-params', 'rc-lookahead=10:sync-lookahead=0', '-crf', '21', '-tune', 'animation',
+      '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-level', '5.2', '-g', '60', '-keyint_min', '30', '-r', '30',
       '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-shortest', out4k], { stdio: ['pipe', 'inherit', 'inherit'] });
+    enc.on('close', (c) => { if (c && !encEnded) { log('кодировщик упал (код ' + c + '). Повторить монтаж: DEMO_RENDER=' + work + ' npm run demo'); app.exit(3); } });
+    enc.stdin.on('error', () => {});
   });
   ipcMain.handle('rec:out', async (e, buf) => {
     if (!enc.stdin.write(Buffer.from(buf))) await new Promise((r) => enc.stdin.once('drain', r));
@@ -520,14 +543,14 @@ async function main() {
     else if (Date.now() - lastLog > 5000) { lastLog = Date.now(); log(`монтаж: ${Math.round((p.n / p.total) * 100)}% (${p.n}/${p.total})`); }
   });
   const done = new Promise((r) => ipcMain.once('rec:done', r));
-  const plan = { duration: nominalDuration, realDuration: duration, fw, fh, frames: frameTimes, events, sync: syncPoints };
   rec.webContents.send('render', plan);
   await done;
+  encEnded = true;
   await new Promise((r) => { enc.on('close', r); enc.stdin.end(); });
   log('кодирую версию 1080p для телефонов…');
   const out1080 = path.join(work, 'demo-1080.mp4');
   await new Promise((r, j) => spawn(FFMPEG, ['-y', '-hide_banner', '-loglevel', 'error', '-i', out4k, '-vf', 'scale=1920:1080:flags=lanczos',
-    '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-tune', 'animation', '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-g', '120', '-r', '60',
+    '-c:v', 'libx264', '-preset', 'slow', '-crf', '21', '-tune', 'animation', '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-g', '60', '-r', '30',
     '-c:a', 'copy', '-movflags', '+faststart', out1080], { stdio: 'inherit' }).on('close', (c) => (c ? j(new Error('ffmpeg ' + c)) : r())));
   for (const old of ['demo.mp4', 'demo.webm', 'demo-4k.mp4', 'demo-1080.mp4']) { try { fs.rmSync(path.join(OUT_DIR, old), { force: true }); } catch { /* занят — перезапишем ниже */ } }
   fs.copyFileSync(out4k, path.join(OUT_DIR, 'demo-4k.mp4'));

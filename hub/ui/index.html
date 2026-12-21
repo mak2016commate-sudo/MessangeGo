@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self'; script-src 'self'">
+<title>MessangeGo Hub</title>
+<link rel="stylesheet" href="hub.css">
+</head>
+<body>
+<header class="titlebar">
+  <img src="icon.svg" alt="" class="tb-logo">
+  <span class="tb-title">MessangeGo <b>Hub</b></span>
+  <span class="grow"></span>
+  <button class="tb-btn" data-win="min" aria-label="Свернуть"><span class="ms">remove</span></button>
+  <button class="tb-btn close" data-win="close" aria-label="Закрыть"><span class="ms">close</span></button>
+</header>
+
+<div class="shell">
+  <nav class="rail" aria-label="Устройства">
+    <button class="rail-item selected" data-page="pc"><span class="rail-ic"><span class="ms" id="pcIcon">computer</span></span><span id="pcLabel">Компьютер</span></button>
+    <button class="rail-item" data-page="android"><span class="rail-ic"><span class="ms">android</span></span>Android</button>
+    <button class="rail-item" data-page="ios"><span class="rail-ic"><span class="ms">phone_iphone</span></span>iPhone</button>
+    <span class="grow"></span>
+    <button class="rail-item" data-page="settings"><span class="rail-ic"><span class="ms">settings</span></span>Настройки</button>
+  </nav>
+
+  <main class="content">
+    <div class="banner hidden" id="hubBanner">
+      <span class="ms">rocket_launch</span><span class="grow" id="hubBannerText">Вышла новая версия Hub</span>
+      <button class="btn text" id="hubUpdateBtn">Обновить Hub</button>
+    </div>
+
+    <!-- Компьютер -->
+    <section class="page active" id="page-pc">
+      <div class="hero card">
+        <div class="stage" id="stage">
+          <svg class="ring" viewBox="0 0 240 240" aria-hidden="true">
+            <defs><linearGradient id="rg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#D0BCFF"/><stop offset="1" stop-color="#EFB8C8"/></linearGradient></defs>
+            <circle class="ring-track" cx="120" cy="120" r="108"/>
+            <circle class="ring-bar" id="ringBar" cx="120" cy="120" r="108"/>
+          </svg>
+          <div class="stage-icon"><img src="icon.svg" alt=""></div>
+          <div class="stage-badge" id="stageBadge"><span class="ms">check</span></div>
+          <div class="stage-pct" id="stagePct"></div>
+        </div>
+        <div class="hero-text">
+          <div class="overline" id="osLine">Компьютер</div>
+          <h1>MessangeGo</h1>
+          <div class="chips" id="chips"></div>
+          <p class="status" id="status">Проверяю, что установлено…</p>
+          <div class="seg hidden" id="linuxSeg" role="radiogroup" aria-label="Способ установки">
+            <button data-m="appimage" role="radio">AppImage</button>
+            <button data-m="deb" role="radio">.deb</button>
+            <button data-m="flatpak" role="radio">Flatpak</button>
+          </div>
+          <div class="progress hidden" id="progress">
+            <div class="wavy"><div class="wavy-fill" id="wavyFill"><svg class="wave" preserveAspectRatio="none" viewBox="0 0 400 12"><path id="wavePath"/></svg></div><div class="wavy-rest"></div></div>
+            <div class="prog-line"><span id="progText">Скачиваю…</span><span class="grow"></span><span id="progSize"></span></div>
+          </div>
+          <div class="actions" id="actions"></div>
+        </div>
+      </div>
+
+      <div class="row2">
+        <div class="card notes">
+          <div class="card-title"><span class="ms">auto_awesome</span><span id="notesTitle">Что нового</span></div>
+          <ul id="notes"><li class="muted">Загружаю…</li></ul>
+        </div>
+        <div class="card side">
+          <label class="switch-row">
+            <span class="ms lead">autorenew</span>
+            <span class="grow"><b>Обновлять автоматически</b><small>Когда выйдет новая версия, Hub сам её поставит</small></span>
+            <input type="checkbox" class="switch" id="autoUpdate">
+          </label>
+          <div class="divider"></div>
+          <button class="link-row" data-url="site"><span class="ms lead">language</span><span class="grow"><b>Сайт MessangeGo</b><small id="siteText">mak2016commate-sudo.github.io</small></span><span class="ms">open_in_new</span></button>
+          <button class="link-row" data-url="https://t.me/MessangeGo"><span class="ms lead">send</span><span class="grow"><b>Канал в Telegram</b><small>@MessangeGo — новости и обновления</small></span><span class="ms">open_in_new</span></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Android -->
+    <section class="page" id="page-android">
+      <div class="phone-grid">
+        <div class="card qr-card">
+          <div class="qr" id="qrAndroid"></div>
+          <div class="qr-caption">Наведите камеру телефона</div>
+        </div>
+        <div class="card steps-card">
+          <div class="overline">Android</div>
+          <h2>MessangeGo на телефоне</h2>
+          <p class="muted" id="androidVer">Версия —</p>
+          <ol class="steps">
+            <li><b>Отсканируйте код</b> камерой телефона — начнётся загрузка файла .apk</li>
+            <li><b>Откройте файл</b> и разрешите установку из этого источника, если телефон спросит</li>
+            <li><b>Нажмите «Установить»</b> — и входите по номеру телефона</li>
+          </ol>
+          <div class="note"><span class="ms">info</span><span>Обновить телефон с компьютера нельзя — Android не разрешает. Когда выйдет новая версия, отсканируйте код ещё раз и поставьте поверх: все чаты сохранятся.</span></div>
+          <div class="actions"><button class="btn tonal" id="saveApk"><span class="ms">download</span>Скачать APK на компьютер</button></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- iPhone -->
+    <section class="page" id="page-ios">
+      <div class="phone-grid">
+        <div class="card qr-card">
+          <div class="qr" id="qrIos"></div>
+          <div class="qr-caption">Откроет сайт с инструкцией</div>
+        </div>
+        <div class="card steps-card">
+          <div class="overline">iPhone и iPad</div>
+          <h2>Установка через Sideloadly</h2>
+          <p class="muted" id="iosVer">Версия —</p>
+          <ol class="steps">
+            <li><b>Скачайте файл .ipa</b> — кнопка ниже сохранит его в «Загрузки»</li>
+            <li><b>Установите Sideloadly</b> на компьютер и подключите iPhone кабелем</li>
+            <li><b>Перетащите .ipa</b> в окно Sideloadly и нажмите Start</li>
+            <li>На iPhone: <b>Настройки → Основные → VPN и управление устройством</b> → доверять</li>
+          </ol>
+          <div class="note"><span class="ms">info</span><span>С бесплатным Apple ID приложение работает 7 дней — потом повторите шаг 3. Для обновления поставьте новый .ipa так же, чаты сохранятся.</span></div>
+          <div class="actions">
+            <button class="btn filled" id="saveIpa"><span class="ms">download</span>Скачать .ipa</button>
+            <button class="btn text" data-url="https://sideloadly.io"><span class="ms">open_in_new</span>Сайт Sideloadly</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Настройки -->
+    <section class="page" id="page-settings">
+      <div class="card settings">
+        <h2>Настройки Hub</h2>
+        <label class="switch-row">
+          <span class="ms lead">autorenew</span>
+          <span class="grow"><b>Обновлять MessangeGo автоматически</b><small>Проверка при запуске Hub и каждые полчаса</small></span>
+          <input type="checkbox" class="switch" id="autoUpdate2">
+        </label>
+        <label class="switch-row">
+          <span class="ms lead">rocket_launch</span>
+          <span class="grow"><b>Открывать MessangeGo после обновления</b><small>Сразу запускать новую версию</small></span>
+          <input type="checkbox" class="switch" id="launchAfter">
+        </label>
+        <div class="divider"></div>
+        <div class="about">
+          <img src="icon.svg" alt="">
+          <div class="grow"><b>MessangeGo Hub</b><small id="hubVer">Версия —</small></div>
+          <button class="btn tonal" id="checkBtn"><span class="ms">refresh</span>Проверить обновления</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toast" id="toast"></div>
+<canvas id="confetti"></canvas>
+<script src="vendor/qrcode.js"></script>
+<script src="hub.js"></script>
+</body>
+</html>

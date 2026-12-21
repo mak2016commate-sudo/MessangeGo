@@ -12,7 +12,8 @@ import { RoomIcon } from './Main.jsx';
 import { roomParts } from '../lib/rooms.js';
 import { accentFor } from '../lib/theme.js';
 import { useVoice, joinVoice, leaveVoice, toggleMute, toggleCamera } from '../lib/voice.js';
-import { personActions, toggleBlock } from '../lib/chatActions.js';
+import { personActions, toggleBlock, channelActions } from '../lib/chatActions.js';
+import { ChannelAvatar, subsText } from '../components/channels.jsx';
 import { VoiceButton, CircleButton, VoiceMessage, CircleMessage } from './Media.jsx';
 import { playSound } from '../lib/sounds.js';
 import { dustAway, wipeAway } from '../lib/vanish.js';
@@ -22,13 +23,15 @@ const GROUP_WINDOW = 5 * 60 * 1000;
 
 export function ChatView({ channel, guild }) {
   const s = useStore();
-  const isDm = !channel.guildId;
+  const isBc = channel.type === 'broadcast'; // канал MessangeGo
+  const isDm = !channel.guildId && !isBc;
+  const bcAdmin = isBc && (channel.role === 'owner' || channel.role === 'admin');
   const recipient = isDm ? s.users[channel.recipients?.[0]] : null;
   const [pinsAnchor, setPinsAnchor] = useState(null);
   const [search, setSearch] = useState(null); // { query, results, open }
   const [dragging, setDragging] = useState(false);
   const composerRef = useRef();
-  const { title } = isDm ? { title: recipient?.displayName } : roomParts(channel.name);
+  const { title } = isBc ? { title: channel.name } : isDm ? { title: recipient?.displayName } : roomParts(channel.name);
   const typing = useStore((st) => st.typing[channel.id]);
   const typers = Object.keys(typing || {}).filter((id) => id !== s.me.id);
   const presence = recipient ? s.presence[recipient.id] || 'offline' : null;
@@ -43,7 +46,8 @@ export function ChatView({ channel, guild }) {
   };
 
   let subtitle;
-  if (typers.length) subtitle = <span className="typing-sub">{isDm ? 'печатает' : `${s.users[typers[0]]?.displayName?.split(' ')[0]} печатает`}<span className="mini-dots"><i /><i /><i /></span></span>;
+  if (isBc) subtitle = `${subsText(channel.subscribers)} · @${channel.handle}`;
+  else if (typers.length) subtitle = <span className="typing-sub">{isDm ? 'печатает' : `${s.users[typers[0]]?.displayName?.split(' ')[0]} печатает`}<span className="mini-dots"><i /><i /><i /></span></span>;
   else if (isDm) subtitle = recipient?.customStatus || PRESENCE_LABEL[presence];
   else subtitle = `${guild?.name} · ${guild?.members.length} ${plural(guild?.members.length || 0, 'участник', 'участника', 'участников')}, ${online} в сети`;
 
@@ -55,10 +59,11 @@ export function ChatView({ channel, guild }) {
     >
       <div className="chat-bar">
         <PhoneBack />
-        <button className="cb-who state" onClick={(e) => (isDm ? s.toggleMembers() : s.toggleMembers())}>
-          {isDm
-            ? <Avatar user={recipient} size={44} presence={presence} ring="var(--md-sys-color-surface)" />
-            : <RoomIcon channel={channel} size={44} />}
+        <button className="cb-who state" onClick={(e) => (isBc ? (bcAdmin && s.openDialog('channel-bc', { channel })) : s.toggleMembers())}>
+          {isBc ? <ChannelAvatar channel={channel} size={44} />
+            : isDm
+              ? <Avatar user={recipient} size={44} presence={presence} ring="var(--md-sys-color-surface)" />
+              : <RoomIcon channel={channel} size={44} />}
           <div className="cb-text">
             <div className="title-l ellipsis">{title}</div>
             <div className={'body-s ellipsis cb-sub' + (presence === 'online' && !typers.length ? ' online' : '')}>{subtitle}</div>
@@ -81,11 +86,12 @@ export function ChatView({ channel, guild }) {
         {isDm && <DmCallButton channel={channel} />}
         {isDm && <DmVideoButton channel={channel} />}
         <IconButton icon="keep" tip="Закреплённые" onClick={(e) => setPinsAnchor(e.currentTarget.getBoundingClientRect())} />
-        <IconButton icon={isDm ? 'person' : 'group'} filled={s.showMembers} tip={isDm ? 'О собеседнике' : 'Участники'} className={s.showMembers ? 'selected' : ''} onClick={s.toggleMembers} />
+        {!isBc && <IconButton icon={isDm ? 'person' : 'group'} filled={s.showMembers} tip={isDm ? 'О собеседнике' : 'Участники'} className={s.showMembers ? 'selected' : ''} onClick={s.toggleMembers} />}
+        {isBc && <IconButton icon="more_vert" tip="Ещё" onClick={(e) => useMenu.getState().open(e, channelActions(channel), { alignRight: true })} />}
         {isDm && recipient && <IconButton icon="more_vert" tip="Ещё" onClick={(e) => useMenu.getState().open(e, personActions(recipient.id, channel), { alignRight: true })} />}
       </div>
       {isDm && <DmCallBar channel={channel} />}
-      {!isDm && channel.topic && <div className="topic-strip body-s"><Icon name="info" size={16} />{channel.topic}</div>}
+      {!isDm && !isBc && channel.topic && <div className="topic-strip body-s"><Icon name="info" size={16} />{channel.topic}</div>}
       <div className={"chat-body" + (s.settings.chatPattern !== false ? " pattern" : "")}>
         <MessageList channel={channel} guild={guild} recipient={recipient} composerRef={composerRef} />
         {search?.results && <SearchResults results={search.results} query={search.query} onClose={() => setSearch(null)} />}
@@ -95,7 +101,12 @@ export function ChatView({ channel, guild }) {
           <Icon name="block" /><span className="body-m grow">Вы заблокировали {recipient.displayName}. Этот человек не может писать и звонить вам.</span>
           <Button variant="tonal" icon="lock_open" onClick={() => toggleBlock(recipient.id)}>Разблокировать</Button>
         </div>
-      ) : <Composer channel={channel} guild={guild} placeholder={isDm ? 'Напишите сообщение…' : `Написать в «${title}»`} ref={composerRef} />}
+      ) : isBc && !bcAdmin ? (
+        <div className="blocked-bar bc-bar">
+          <Icon name="campaign" /><span className="body-m grow">Вы подписаны на канал. Ставьте реакции на посты — двойной щелчок по посту ставит ❤️</span>
+          <Button variant="text" icon="link" onClick={() => { navigator.clipboard.writeText('@' + channel.handle); s.snack('Ссылка скопирована', { icon: 'link' }); }}>Поделиться</Button>
+        </div>
+      ) : <Composer channel={channel} guild={guild} placeholder={isBc ? 'Новый пост в канале…' : isDm ? 'Напишите сообщение…' : `Написать в «${title}»`} ref={composerRef} />}
       {dragging && (
         <div className="drop-overlay"
           onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
@@ -316,6 +327,18 @@ function ChannelWelcome({ channel, guild, recipient }) {
       </div>
     );
   }
+  if (channel.type === 'broadcast') {
+    const admin = channel.role === 'owner' || channel.role === 'admin';
+    return (
+      <div className="welcome">
+        <div className="welcome-bc"><ChannelAvatar channel={channel} size={120} /></div>
+        <div className="headline-s">{channel.name}</div>
+        <div className="body-m muted">@{channel.handle} · {subsText(channel.subscribers)}</div>
+        <div className="welcome-note body-m">{channel.topic || (admin ? 'Это ваш канал. Напишите первый пост — его увидят все подписчики.' : 'Здесь будут посты канала.')}</div>
+        {admin && <Button variant="tonal" icon="link" onClick={() => { navigator.clipboard.writeText('@' + channel.handle); useStore.getState().snack('Ссылка скопирована — отправьте её друзьям', { icon: 'link' }); }}>Скопировать ссылку @{channel.handle}</Button>}
+      </div>
+    );
+  }
   const { title } = roomParts(channel.name);
   return (
     <div className="welcome">
@@ -333,11 +356,14 @@ const Message = memo(function Message({ msg, first, last, guild, composerRef }) 
   const me = useStore((s) => s.me);
   const author = useStore((s) => s.users[msg.authorId]);
   const editing = useStore((s) => s.editing === msg.id);
+  const bc = useStore((s) => s.bchannels[msg.channelId]); // пост в канале MessangeGo
   const member = guild?.members.find((m) => m.userId === msg.authorId);
   const myMember = guild?.members.find((m) => m.userId === me.id);
-  const mine = msg.authorId === me.id;
-  const canManage = mine || (myMember && myMember.role !== 'member');
-  const canPin = !guild || (myMember && myMember.role !== 'member');
+  const author_ = msg.authorId === me.id;
+  const mine = author_ && !bc; // в канале все посты слева — от имени канала
+  const bcAdmin = !!bc && (bc.role === 'owner' || bc.role === 'admin');
+  const canManage = author_ || bcAdmin || (myMember && myMember.role !== 'member');
+  const canPin = bc ? bcAdmin : !guild || (myMember && myMember.role !== 'member');
   const recipientName = useStore((s) => (guild ? null : s.users[s.dms[msg.channelId]?.recipients?.find((id) => id !== s.me.id)]?.displayName || null));
   const [emojiAnchor, setEmojiAnchor] = useState(null);
   const [lightbox, setLightbox] = useState(null);
@@ -358,8 +384,9 @@ const Message = memo(function Message({ msg, first, last, guild, composerRef }) 
   const s = useStore.getState();
   const reply = () => { s.setReply(msg.channelId, msg); composerRef.current?.focus(); };
   const moreMenu = (e) => useMenu.getState().open(e, [
-    { icon: 'reply', label: 'Ответить', onClick: reply },
-    mine && { icon: 'edit', label: 'Изменить', onClick: () => s.setEditing(msg.id) },
+    (!bc || bcAdmin) && { icon: 'reply', label: 'Ответить', onClick: reply },
+    bc && { icon: 'link', label: 'Копировать ссылку на канал', onClick: () => { navigator.clipboard.writeText('@' + bc.handle); s.snack('Ссылка скопирована', { icon: 'link' }); } },
+    author_ && { icon: 'edit', label: 'Изменить', onClick: () => s.setEditing(msg.id) },
     msg.content && { icon: 'content_copy', label: 'Копировать текст', onClick: () => navigator.clipboard.writeText(msg.content) },
     canPin && { icon: msg.pinned ? 'keep_off' : 'keep', label: msg.pinned ? 'Открепить' : 'Закрепить', onClick: () => rpc('message:pin', { messageId: msg.id, pinned: !msg.pinned }).catch((er) => s.snack(er.message)) },
     'sep',
@@ -379,7 +406,7 @@ const Message = memo(function Message({ msg, first, last, guild, composerRef }) 
   }, [msg.leaving]);
   const images = msg.attachments?.filter((a) => a.mime?.startsWith('image/')) || [];
   const mediaOnly = !msg.content && !msg.reply && images.length === msg.attachments?.length && images.length > 0;
-  const showName = first && !mine && !!guild;
+  const showName = first && !mine && (!!guild || !!bc);
 
   return (
     <div
@@ -389,9 +416,10 @@ const Message = memo(function Message({ msg, first, last, guild, composerRef }) 
       onDoubleClick={(e) => { if (!msg.pending && !editing && !e.target.closest('a,button,img,video,audio,textarea')) react('❤️'); }}
       data-id={msg.id}
     >
-      {!mine && <div className="msg-av">{last && <Avatar user={author} size={34} onClick={(e) => openProfile(msg.authorId, e.currentTarget.getBoundingClientRect())} />}</div>}
+      {!mine && <div className="msg-av">{last && (bc ? <ChannelAvatar channel={bc} size={34} /> : <Avatar user={author} size={34} onClick={(e) => openProfile(msg.authorId, e.currentTarget.getBoundingClientRect())} />)}</div>}
       <div className="msg-col">
-        {showName && (
+        {showName && bc && <div className="msg-name" style={{ color: bc.color }}>{bc.name}</div>}
+        {showName && !bc && (
           <div className="msg-name" style={{ color: accentFor(msg.authorId, dark) }} onClick={(e) => openProfile(msg.authorId, e.currentTarget.getBoundingClientRect())}>
             <UserName user={author} fallback="Удалённый пользователь" badgeSize={14} />
             {member?.role === 'owner' && <span className="name-tag">автор</span>}

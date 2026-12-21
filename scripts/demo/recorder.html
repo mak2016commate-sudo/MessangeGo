@@ -16,7 +16,7 @@
 (async () => {
   const W = 1920, H = 1080;            // рисуем в этих координатах…
   const SC = 2;                        // …а холст в 2 раза больше: 3840×2160
-  const FPS = 60;
+  const FPS = 30; // 4K при 30 кадрах/с — монтаж вдвое быстрее
   const cv = document.getElementById('c');
   const g = cv.getContext('2d', { alpha: false });
   const NM = '../../node_modules';

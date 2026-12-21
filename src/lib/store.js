@@ -28,6 +28,7 @@ export const useStore = create((set, get) => ({
   guildOrder: [],
   dms: {},
   blocked: {}, // userId -> true: кого вы заблокировали
+  bchannels: {}, // каналы MessangeGo, на которые вы подписаны (и ваши собственные)
   friends: {},
   messages: {}, // channelId -> { list, hasMore, loading }
   lastMessages: {},
@@ -110,6 +111,7 @@ export const useStore = create((set, get) => ({
   channelById(id) {
     const s = get();
     if (s.dms[id]) return s.dms[id];
+    if (s.bchannels[id]) return s.bchannels[id];
     for (const g of Object.values(s.guilds)) {
       const c = g.channels.find((x) => x.id === id);
       if (c) return c;
@@ -241,7 +243,7 @@ function notifyMessage(get, msg, channel) {
   if (!isDm && !mentioned) return;
   const author = s.users[msg.authorId];
   const guild = channel?.guildId ? s.guilds[channel.guildId] : null;
-  const title = guild ? `${author?.displayName || 'Кто-то'} · ${channel.name} · ${guild.name}` : author?.displayName || 'Новое сообщение';
+  const title = channel?.type === 'broadcast' ? `📣 ${channel.name}` : guild ? `${author?.displayName || 'Кто-то'} · ${channel.name} · ${guild.name}` : author?.displayName || 'Новое сообщение';
   const body = msg.content || (msg.attachments?.length ? '📎 Вложение' : '');
   if (s.settings.sounds) playSound('message');
   try {
@@ -268,7 +270,7 @@ function bindSocket(socket, set, get) {
       for (const f of r.friends) friends[f.userId] = f.status;
       set((s) => ({
         phase: 'app', connection: 'connected', me: r.me, users: r.users, presence: r.presence, guilds,
-        guildOrder: r.guilds.map((g) => g.id), dms, blocked: Object.fromEntries((r.blocked || []).map((id) => [id, true])), friends, lastMessages: r.lastMessages, previews: r.previews || {}, unreadCounts: r.unreadCounts || {}, readStates: r.readStates, peerReads: r.peerReads || {}, voice: r.voice,
+        guildOrder: r.guilds.map((g) => g.id), dms, bchannels: Object.fromEntries((r.broadcasts || []).map((b) => [b.id, b])), blocked: Object.fromEntries((r.blocked || []).map((id) => [id, true])), friends, lastMessages: r.lastMessages, previews: r.previews || {}, unreadCounts: r.unreadCounts || {}, readStates: r.readStates, peerReads: r.peerReads || {}, voice: r.voice,
         server: { ...s.server, smsMode: r.smsMode, mailMode: r.mailMode },
         // после переподключения перезагружаем открытые каналы
         messages: Object.fromEntries(Object.entries(s.messages).map(([k, v]) => [k, { ...v, stale: true }])),
@@ -369,6 +371,25 @@ function bindSocket(socket, set, get) {
     });
     if (get().view.channelId === channelId) get().goHome(null);
   });
+  // каналы MessangeGo
+  socket.on('bc:update', ({ channel, preview }) => set((s) => ({
+    bchannels: { ...s.bchannels, [channel.id]: { ...s.bchannels[channel.id], ...channel } },
+    ...(preview ? { previews: { ...s.previews, [channel.id]: preview } } : {}),
+  })));
+  socket.on('bc:patch', (patch) => set((s) => (s.bchannels[patch.id] ? { bchannels: { ...s.bchannels, [patch.id]: { ...s.bchannels[patch.id], ...patch } } } : {})));
+  socket.on('bc:remove', ({ channelId, deleted }) => {
+    const name = get().bchannels[channelId]?.name;
+    set((s) => {
+      const bchannels = { ...s.bchannels }; delete bchannels[channelId];
+      const messages = { ...s.messages }; delete messages[channelId];
+      const previews = { ...s.previews }; delete previews[channelId];
+      const unreadCounts = { ...s.unreadCounts }; delete unreadCounts[channelId];
+      return { bchannels, messages, previews, unreadCounts };
+    });
+    if (get().view.channelId === channelId) get().goHome(null);
+    if (deleted && name) get().snack(`Канал «${name}» удалён`, { icon: 'campaign' });
+  });
+
   socket.on('block:update', ({ userId, blocked }) => set((s) => {
     const b = { ...s.blocked }; if (blocked) b[userId] = true; else delete b[userId];
     return { blocked: b };
@@ -391,6 +412,7 @@ function bindSocket(socket, set, get) {
         patch.typing = { ...s.typing, [message.channelId]: t };
       }
       if (channel) patch.dms = { ...s.dms, [channel.id]: { ...s.dms[channel.id], ...channel, lastMessageId: message.id } };
+      if (s.bchannels[message.channelId]) patch.bchannels = { ...s.bchannels, [message.channelId]: { ...s.bchannels[message.channelId], lastMessageId: message.id } };
       if (users) patch.users = { ...s.users, ...users };
       if (message.authorId === s.me.id) patch.readStates = { ...s.readStates, [message.channelId]: message.id };
       return patch;

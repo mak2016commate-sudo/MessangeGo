@@ -29,12 +29,19 @@ jobs:
       - run: npm ci
       - run: npm run build:web
       - run: npx electron-builder --win nsis portable --publish never
+      # MessangeGo Hub — установщик и обновлятор (та же версия, что у приложения)
+      - name: Сборка MessangeGo Hub для Windows
+        shell: bash
+        run: |
+          node -e "const f='hub/package.json',p=require('./'+f);p.version=require('./package.json').version;require('fs').writeFileSync(f,JSON.stringify(p,null,2))"
+          npx electron-builder --projectDir hub --win nsis --publish never
       - uses: actions/upload-artifact@v4
         with:
           name: MessangeGo-Windows
           path: |
             release/*-Setup.exe
             release/*-Portable.exe
+            release-hub/*-Setup.exe
 
   linux:
     runs-on: ubuntu-24.04
@@ -47,6 +54,10 @@ jobs:
       - run: npm ci
       - run: npm run build:web
       - run: npx electron-builder --linux AppImage deb --publish never
+      - name: Сборка MessangeGo Hub для Linux
+        run: |
+          node -e "const f='hub/package.json',p=require('./'+f);p.version=require('./package.json').version;require('fs').writeFileSync(f,JSON.stringify(p,null,2))"
+          npx electron-builder --projectDir hub --linux AppImage --publish never
       - name: Проверка запуска AppImage
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libfuse2t64 > /dev/null
@@ -73,6 +84,7 @@ jobs:
           path: |
             release/*.AppImage
             release/*.deb
+            release-hub/*.AppImage
 
   flatpak:
     # Flatpak — третий вариант для Linux. Если сборка не удалась, выпуск всё равно выходит (без этого файла)

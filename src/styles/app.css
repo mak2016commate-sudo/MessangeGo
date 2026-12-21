@@ -1439,3 +1439,23 @@ a, summary, label[for], select, [role='button'], .clickable { cursor: var(--cur-
 .archive-row .ar-ic { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
 .archive-row .conv-text { display: flex; flex-direction: column; min-width: 0; text-align: left; }
 .count-badge.muted-badge { background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); }
+
+/* ── Каналы MessangeGo ── */
+.ch-avatar { position: relative; flex-shrink: 0; display: inline-block; }
+.ch-face { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 750; }
+.welcome-bc { margin-bottom: 8px; }
+.ch-badge { position: absolute; right: -2px; bottom: -2px; border-radius: 50%; display: grid; place-items: center; background: var(--md-sys-color-primary); color: var(--md-sys-color-on-primary); border: 2px solid var(--md-sys-color-surface); }
+.ch-colors { display: flex; flex-wrap: wrap; gap: 8px; }
+.ch-color { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; color: #fff; transition: transform 200ms var(--ease-spring); }
+.ch-color:hover { transform: scale(1.12); }
+.ch-color.selected { box-shadow: 0 0 0 3px var(--md-sys-color-surface-container-high), 0 0 0 5px var(--md-sys-color-primary); }
+.ch-at { font-size: 1.05rem; color: var(--md-sys-color-on-surface-variant); }
+.channel-row .btn { flex-shrink: 0; }
+.conv-kind { vertical-align: -3px; margin-right: 4px; color: var(--md-sys-color-primary); }
+.conv-pin { color: var(--md-sys-color-on-surface-variant); flex-shrink: 0; transform: rotate(35deg); }
+.new-channel-item .nci-ic { width: 40px; height: 40px; display: grid; place-items: center; background: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary-container); flex-shrink: 0; }
+.bc-bar { background: color-mix(in srgb, var(--md-sys-color-primary) 10%, var(--md-sys-color-surface-container)); }
+.ch-pick { position: relative; border-radius: 28px; padding: 0; flex-shrink: 0; }
+.ch-pick-ov { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; background: rgb(0 0 0 / .38); opacity: 0; transition: opacity 160ms; }
+.ch-pick:hover .ch-pick-ov, .ch-pick:focus-visible .ch-pick-ov { opacity: 1; }
+.ch-rm { margin-left: 8px; color: var(--md-sys-color-primary); font: inherit; text-decoration: underline; background: none; border: 0; cursor: pointer; }

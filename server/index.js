@@ -23,7 +23,7 @@ const EMAIL_CODE_TTL = 10 * 60 * 1000;
 const maskEmail = (e) => { const [n, d] = String(e).split('@'); return (n.length <= 2 ? n[0] + '•' : n.slice(0, 2) + '•'.repeat(Math.min(6, n.length - 2))) + '@' + d; };
 
 export const APP_ID = 'MessangeGo';
-export const SERVER_VERSION = '1.4.1';
+export const SERVER_VERSION = '1.5.0';
 
 const CODE_TTL = 5 * 60 * 1000;
 const RESEND_AFTER = 30 * 1000;
@@ -137,9 +137,20 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
   function dmOut(c, uid) {
     const recipients = q('SELECT user_id FROM dm_members WHERE channel_id = ?').all(c.id).map((r) => r.user_id).filter((id) => id !== uid);
     const last = q('SELECT MAX(id) AS id FROM messages WHERE channel_id = ?').get(c.id);
-    const mine = q('SELECT archived FROM dm_members WHERE channel_id = ? AND user_id = ?').get(c.id, uid);
-    return { ...channelOut(c), recipients, lastMessageId: last?.id || null, archived: !!mine?.archived };
+    const mine = q('SELECT archived, pinned FROM dm_members WHERE channel_id = ? AND user_id = ?').get(c.id, uid);
+    return { ...channelOut(c), recipients, lastMessageId: last?.id || null, archived: !!mine?.archived, pinned: mine?.pinned || 0 };
   }
+  // канал MessangeGo: публичные поля + роль и закрепление для конкретного человека
+  function bcOut(c, uid) {
+    const m = q('SELECT * FROM bc_meta WHERE channel_id = ?').get(c.id) || {};
+    const sub = uid ? q('SELECT role, pinned FROM bc_subs WHERE channel_id = ? AND user_id = ?').get(c.id, uid) : null;
+    const subscribers = q('SELECT COUNT(*) AS n FROM bc_subs WHERE channel_id = ?').get(c.id).n;
+    const last = q('SELECT MAX(id) AS id FROM messages WHERE channel_id = ?').get(c.id);
+    return { ...channelOut(c), handle: m.handle, color: m.color, avatar: m.avatar || null, ownerId: m.owner_id, subscribers, role: sub?.role || null, pinned: sub?.pinned || 0, lastMessageId: last?.id || null };
+  }
+  const bcRole = (cid, uid) => q('SELECT role FROM bc_subs WHERE channel_id = ? AND user_id = ?').get(cid, uid)?.role;
+  const canPost = (cid, uid) => ['owner', 'admin'].includes(bcRole(cid, uid));
+
   // чёрный список: a заблокировал b
   const blocked = (a, b) => !!q('SELECT 1 FROM blocks WHERE user_id = ? AND blocked_id = ?').get(a, b);
   const dmPeer = (ch, uid) => q('SELECT user_id FROM dm_members WHERE channel_id = ? AND user_id != ?').get(ch.id, uid)?.user_id;
@@ -147,6 +158,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
   // ───────────────────────── access helpers ─────────────────────────
   function canAccess(uid, ch) {
     if (!ch) return false;
+    if (ch.type === 'broadcast') return !!q('SELECT 1 FROM bc_subs WHERE channel_id = ? AND user_id = ?').get(ch.id, uid);
     if (ch.guild_id) return !!getMember(ch.guild_id, uid);
     return !!q('SELECT 1 FROM dm_members WHERE channel_id = ? AND user_id = ?').get(ch.id, uid);
   }
@@ -516,7 +528,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     next();
   });
 
-  const roomsForChannel = (ch) => ch.guild_id
+  const roomsForChannel = (ch) => ch.type === 'broadcast' ? ['c:' + ch.id] : ch.guild_id
     ? ['g:' + ch.guild_id]
     : q('SELECT user_id FROM dm_members WHERE channel_id = ?').all(ch.id).map((r) => 'u:' + r.user_id);
 
@@ -529,6 +541,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     const guilds = q('SELECT g.* FROM guilds g JOIN guild_members m ON m.guild_id = g.id WHERE m.user_id = ? ORDER BY m.joined_at').all(uid).map(guildOut);
     const dms = q(`SELECT c.* FROM channels c JOIN dm_members d ON d.channel_id = c.id WHERE d.user_id = ? AND COALESCE(d.hidden, 0) = 0`).all(uid).map((c) => dmOut(c, uid));
     const blockedIds = q('SELECT blocked_id FROM blocks WHERE user_id = ?').all(uid).map((r) => r.blocked_id);
+    const broadcasts = q('SELECT c.* FROM channels c JOIN bc_subs s ON s.channel_id = c.id WHERE s.user_id = ?').all(uid).map((c) => bcOut(c, uid));
     const friends = q(`SELECT * FROM friends WHERE requester_id = ? OR addressee_id = ?`).all(uid, uid).map((f) => {
       const other = f.requester_id === uid ? f.addressee_id : f.requester_id;
       return { userId: other, status: f.status === 'accepted' ? 'accepted' : (f.requester_id === uid ? 'outgoing' : 'incoming'), since: f.created_at };
@@ -537,7 +550,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     const users = {};
     const presence = {};
     for (const id of userIds) { const u = getUser(id); if (u) { users[id] = publicUser(u); presence[id] = presenceOf(id); } }
-    const channelIds = [...guilds.flatMap((g) => g.channels.map((c) => c.id)), ...dms.map((d) => d.id)];
+    const channelIds = [...guilds.flatMap((g) => g.channels.map((c) => c.id)), ...dms.map((d) => d.id), ...broadcasts.map((b) => b.id)];
     const lastMessages = {};
     const readStates = {};
     for (const r of q('SELECT channel_id, last_read_id FROM read_states WHERE user_id = ?').all(uid)) readStates[r.channel_id] = r.last_read_id;
@@ -560,7 +573,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     }
     const voiceStates = {};
     for (const g of guilds) for (const c of g.channels) if (voice.get(c.id)?.size) voiceStates[c.id] = voiceMembers(c.id);
-    return { me: privateUser(me), users, presence, guilds, dms, blocked: blockedIds, friends, lastMessages, previews, unreadCounts, readStates, peerReads, voice: voiceStates, smsMode: phoneMode(), mailMode: mailer.mode };
+    return { me: privateUser(me), users, presence, guilds, dms, broadcasts, blocked: blockedIds, friends, lastMessages, previews, unreadCounts, readStates, peerReads, voice: voiceStates, smsMode: phoneMode(), mailMode: mailer.mode };
   }
 
   function sendGuildToUser(uid, gid) {
@@ -596,6 +609,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     const uid = socket.data.userId;
     socket.join('u:' + uid);
     for (const g of q('SELECT guild_id FROM guild_members WHERE user_id = ?').all(uid)) socket.join('g:' + g.guild_id);
+    for (const b of q('SELECT channel_id FROM bc_subs WHERE user_id = ?').all(uid)) socket.join('c:' + b.channel_id);
 
     if (!online.has(uid)) online.set(uid, new Set());
     const wasOffline = online.get(uid).size === 0;
@@ -938,7 +952,8 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
         const r = q('SELECT channel_id FROM messages WHERE id = ?').get(p.replyTo);
         if (r?.channel_id === ch.id) replyTo = p.replyTo;
       }
-      if (!ch.guild_id) {
+      if (ch.type === 'broadcast' && !canPost(ch.id, uid)) fail('Публиковать в канале может только его автор');
+      if (ch.type === 'dm') {
         const peer = dmPeer(ch, uid);
         if (peer && blocked(uid, peer)) fail('Вы заблокировали этого человека. Разблокируйте, чтобы написать');
         if (peer && blocked(peer, uid)) fail('Сообщение не доставлено: человек ограничил круг тех, кто может ему писать');
@@ -949,7 +964,9 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
       q(`INSERT INTO read_states (user_id, channel_id, last_read_id) VALUES (?, ?, ?) ON CONFLICT(user_id, channel_id) DO UPDATE SET last_read_id = excluded.last_read_id`).run(uid, ch.id, msg.id);
       io.to(roomsForChannel(ch)).emit('peer:read', { channelId: ch.id, userId: uid, messageId: msg.id });
       const payload = { message: msg };
-      if (!ch.guild_id) {
+      if (ch.type === 'broadcast') {
+        io.to('c:' + ch.id).emit('message:new', { ...payload, users: { [uid]: publicUser(getUser(uid)) } });
+      } else if (!ch.guild_id) {
         for (const r of q('SELECT user_id FROM dm_members WHERE channel_id = ?').all(ch.id)) {
           io.to('u:' + r.user_id).emit('message:new', { ...payload, channel: dmOut(ch, r.user_id), users: { [uid]: publicUser(getUser(uid)) } });
         }
@@ -982,7 +999,9 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
         return { ok: true };
       }
       if (m.author_id !== uid) {
+        if (ch.type === 'broadcast') { if (!canPost(ch.id, uid)) fail('Нельзя удалить чужой пост'); } else
         if (!ch.guild_id) fail('Нельзя удалить чужое сообщение');
+        else
         requireAdmin(uid, ch.guild_id);
       }
       q('DELETE FROM messages WHERE id = ?').run(messageId);
@@ -1008,6 +1027,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
       const m = q('SELECT * FROM messages WHERE id = ?').get(messageId);
       if (!m) fail('Сообщение не найдено');
       const ch = requireChannel(uid, m.channel_id);
+      if (ch.type === 'broadcast') { if (!canPost(ch.id, uid)) fail('Закреплять посты может только автор канала'); } else
       if (ch.guild_id) requireAdmin(uid, ch.guild_id);
       q('UPDATE messages SET pinned = ? WHERE id = ?').run(pinned ? 1 : 0, messageId);
       const out = messageOut(q('SELECT * FROM messages WHERE id = ?').get(messageId));
@@ -1052,10 +1072,99 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
       return out;
     });
 
+    // ── закрепление чатов и каналов (вверху списка, до 10) ──
+    on('chat:pin', ({ channelId, pinned }) => {
+      const ch = requireChannel(uid, channelId);
+      if (ch.type !== 'dm' && ch.type !== 'broadcast') fail('Закрепить можно личный чат или канал');
+      const table = ch.type === 'dm' ? 'dm_members' : 'bc_subs';
+      if (pinned) {
+        const n = q('SELECT (SELECT COUNT(*) FROM dm_members WHERE user_id = ? AND pinned > 0) + (SELECT COUNT(*) FROM bc_subs WHERE user_id = ? AND pinned > 0) AS n').get(uid, uid).n;
+        if (n >= 10) fail('Можно закрепить не больше 10 чатов');
+      }
+      q(`UPDATE ${table} SET pinned = ? WHERE channel_id = ? AND user_id = ?`).run(pinned ? now() : 0, ch.id, uid);
+      if (ch.type === 'dm') io.to('u:' + uid).emit('dm:create', { channel: dmOut(ch, uid), users: {}, presence: {} });
+      else io.to('u:' + uid).emit('bc:update', { channel: bcOut(ch, uid) });
+      return { ok: true };
+    });
+
+    // ── каналы MessangeGo ──
+    const HANDLE = /^[A-Za-z0-9_]{4,32}$/;
+    const bcPatch = (ch) => { const o = bcOut(ch, null); delete o.role; delete o.pinned; io.to('c:' + ch.id).emit('bc:patch', o); };
+    const bcAvatarOk = (v) => v === null || v === undefined || (typeof v === 'string' && v.startsWith('/uploads/') && v.length < 80);
+    on('bc:create', ({ name, handle, description, color, avatar }) => {
+      if (!bcAvatarOk(avatar)) fail('Неверный файл картинки');
+      const title = clean(name, 64);
+      if (!title) fail('Введите название канала');
+      const h = String(handle || '').trim().replace(/^@/, '');
+      if (!HANDLE.test(h)) fail('Ссылка канала: 4–32 символа — латинские буквы, цифры и «_»');
+      if (q('SELECT 1 FROM bc_meta WHERE handle = ? COLLATE NOCASE').get(h) || q('SELECT 1 FROM users WHERE username = ? COLLATE NOCASE').get(h)) fail('Эта ссылка уже занята');
+      if (q("SELECT COUNT(*) AS n FROM bc_meta WHERE owner_id = ?").get(uid).n >= 20) fail('Можно создать не больше 20 каналов');
+      const id = newId();
+      tx(() => {
+        q(`INSERT INTO channels (id, guild_id, type, name, topic, created_at) VALUES (?, NULL, 'broadcast', ?, ?, ?)`).run(id, title, clean(description, 500) || '', now());
+        q('INSERT INTO bc_meta (channel_id, owner_id, handle, color, avatar, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, uid, h, /^#[0-9a-f]{6}$/i.test(color || '') ? color : '#6750A4', avatar || null, now());
+        q("INSERT INTO bc_subs (channel_id, user_id, role, joined_at) VALUES (?, ?, 'owner', ?)").run(id, uid, now());
+      });
+      io.in('u:' + uid).socketsJoin('c:' + id);
+      const out = bcOut(getChannel(id), uid);
+      io.to('u:' + uid).emit('bc:update', { channel: out });
+      return out;
+    });
+    on('bc:update', ({ channelId, name, description, color, avatar }) => {
+      const ch = requireChannel(uid, channelId);
+      if (ch.type !== 'broadcast' || !canPost(ch.id, uid)) fail('Менять канал может только его автор');
+      if (name !== undefined) { const t = clean(name, 64); if (!t) fail('Введите название канала'); q('UPDATE channels SET name = ? WHERE id = ?').run(t, ch.id); }
+      if (description !== undefined) q('UPDATE channels SET topic = ? WHERE id = ?').run(clean(description, 500) || '', ch.id);
+      if (color && /^#[0-9a-f]{6}$/i.test(color)) q('UPDATE bc_meta SET color = ? WHERE channel_id = ?').run(color, ch.id);
+      if (avatar !== undefined) { if (!bcAvatarOk(avatar)) fail('Неверный файл картинки'); q('UPDATE bc_meta SET avatar = ? WHERE channel_id = ?').run(avatar, ch.id); }
+      bcPatch(getChannel(ch.id));
+      return bcOut(getChannel(ch.id), uid);
+    });
+    on('bc:delete', ({ channelId }) => {
+      const ch = requireChannel(uid, channelId);
+      if (ch.type !== 'broadcast' || bcRole(ch.id, uid) !== 'owner') fail('Удалить канал может только его владелец');
+      io.to('c:' + ch.id).emit('bc:remove', { channelId: ch.id, deleted: true });
+      io.in('c:' + ch.id).socketsLeave('c:' + ch.id);
+      q('DELETE FROM channels WHERE id = ?').run(ch.id);
+      return { ok: true };
+    });
+    on('bc:search', ({ query }) => {
+      const raw = String(query || '').trim().replace(/^@/, '').slice(0, 40);
+      if (raw.length < 2) return { channels: [] };
+      const like = '%' + raw.replace(/[\\%_]/g, (c) => '\\' + c) + '%';
+      const rows = q(`SELECT c.* FROM channels c JOIN bc_meta m ON m.channel_id = c.id
+        WHERE m.handle LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\' OR c.name LIKE ? ESCAPE '\\'
+        ORDER BY (m.handle = ? COLLATE NOCASE) DESC, (SELECT COUNT(*) FROM bc_subs s WHERE s.channel_id = c.id) DESC LIMIT 20`)
+        .all(like, like, like.toLowerCase(), '%' + raw[0].toUpperCase() + raw.slice(1).toLowerCase() + '%', raw);
+      return { channels: rows.map((c) => bcOut(c, uid)) };
+    });
+    on('bc:subscribe', ({ channelId, handle }) => {
+      const ch = channelId ? getChannel(channelId) : getChannel(q('SELECT channel_id FROM bc_meta WHERE handle = ? COLLATE NOCASE').get(String(handle || '').replace(/^@/, ''))?.channel_id);
+      if (!ch || ch.type !== 'broadcast') fail('Канал не найден');
+      q("INSERT OR IGNORE INTO bc_subs (channel_id, user_id, role, joined_at) VALUES (?, ?, 'sub', ?)").run(ch.id, uid, now());
+      io.in('u:' + uid).socketsJoin('c:' + ch.id);
+      const out = bcOut(ch, uid);
+      const last = q('SELECT id FROM messages WHERE channel_id = ? ORDER BY id DESC LIMIT 1').get(ch.id);
+      if (last) q(`INSERT INTO read_states (user_id, channel_id, last_read_id) VALUES (?, ?, ?) ON CONFLICT(user_id, channel_id) DO NOTHING`).run(uid, ch.id, last.id);
+      io.to('u:' + uid).emit('bc:update', { channel: out, preview: last ? previewOf(q('SELECT * FROM messages WHERE id = ?').get(last.id)) : null });
+      bcPatch(ch);
+      return out;
+    });
+    on('bc:leave', ({ channelId }) => {
+      const ch = requireChannel(uid, channelId);
+      if (ch.type !== 'broadcast') fail('Это не канал');
+      if (bcRole(ch.id, uid) === 'owner') fail('Владелец не может отписаться — канал можно удалить');
+      q('DELETE FROM bc_subs WHERE channel_id = ? AND user_id = ?').run(ch.id, uid);
+      io.in('u:' + uid).socketsLeave('c:' + ch.id);
+      io.to('u:' + uid).emit('bc:remove', { channelId: ch.id });
+      bcPatch(ch);
+      return { ok: true };
+    });
+
     // ── архив, удаление чата у себя, чёрный список ──
     on('dm:archive', ({ channelId, archived }) => {
       const ch = requireChannel(uid, channelId);
-      if (ch.guild_id) fail('Архив — только для личных чатов');
+      if (ch.type !== 'dm') fail('Архив — только для личных чатов');
       q('UPDATE dm_members SET archived = ? WHERE channel_id = ? AND user_id = ?').run(archived ? 1 : 0, ch.id, uid);
       const out = dmOut(ch, uid);
       io.to('u:' + uid).emit('dm:create', { channel: out, users: {}, presence: {} });
@@ -1063,7 +1172,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     });
     on('dm:delete', ({ channelId }) => {
       const ch = requireChannel(uid, channelId);
-      if (ch.guild_id) fail('Удалить можно только личный чат');
+      if (ch.type !== 'dm') fail('Удалить можно только личный чат');
       tx(() => {
         // у собеседника переписка остаётся; у вас — пропадает вся история до этого момента
         q('INSERT OR IGNORE INTO hidden_messages (user_id, message_id) SELECT ?, id FROM messages WHERE channel_id = ?').run(uid, ch.id);

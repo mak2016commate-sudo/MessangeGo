@@ -252,6 +252,7 @@
   const setFile = (kind, file) => {
     $$(`[data-file="${kind}"]`).forEach((a) => { a.href = file.url; a.setAttribute('download', file.name); a.dataset.ready = '1'; });
     $$(`[data-size="${kind}"]`).forEach((s) => { s.textContent = fmtSize(file.size); });
+    if (kind === 'hub-win' || kind === 'hub-linux') $('#hubCard').hidden = false;
     if (kind === 'android') {
       const card = $('#androidCard');
       card.classList.remove('soon');
@@ -277,7 +278,7 @@
       btn.innerHTML = '<span class="ms">download</span><span>Скачать .ipa</span>';
     }
   };
-  const kindOf = (name) => (/setup.*\.exe$/i.test(name) ? 'setup' : /portable.*\.exe$/i.test(name) ? 'portable' : /\.ipa$/i.test(name) ? 'ios' : /\.apk$/i.test(name) ? 'android' : /\.appimage$/i.test(name) ? 'linux' : /\.deb$/i.test(name) ? 'deb' : /\.flatpak$/i.test(name) ? 'flatpak' : 'other');
+  const kindOf = (name) => (/hub.*\.exe$/i.test(name) ? 'hub-win' : /hub.*\.appimage$/i.test(name) ? 'hub-linux' : /setup.*\.exe$/i.test(name) ? 'setup' : /portable.*\.exe$/i.test(name) ? 'portable' : /\.ipa$/i.test(name) ? 'ios' : /\.apk$/i.test(name) ? 'android' : /\.appimage$/i.test(name) ? 'linux' : /\.deb$/i.test(name) ? 'deb' : /\.flatpak$/i.test(name) ? 'flatpak' : 'other');
   // посетитель с Linux — главная кнопка ведёт на версию для Linux
   const onLinux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
   if (/Android/.test(navigator.userAgent)) $('[data-dl-primary]').forEach((a) => { const t = a.querySelector('span:last-child'); if (t) t.textContent = 'Скачать для Android'; });

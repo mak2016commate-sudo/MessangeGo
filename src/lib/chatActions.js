@@ -63,10 +63,35 @@ export function personActions(userId, dm) {
   if (!userId || userId === s.me?.id) return [];
   const isBlocked = !!s.blocked[userId];
   return [
+    dm && pinItem(dm),
     dm && { icon: dm.archived ? 'unarchive' : 'archive', label: dm.archived ? 'Вернуть из архива' : 'В архив', onClick: () => archiveDm(dm) },
     { icon: 'redeem', label: 'Подарить Plus', onClick: () => giftPlus(userId) },
     'sep',
     { icon: isBlocked ? 'lock_open' : 'block', label: isBlocked ? 'Разблокировать' : 'Заблокировать', danger: !isBlocked, onClick: () => toggleBlock(userId) },
     dm && { icon: 'delete', label: 'Удалить чат', danger: true, onClick: () => deleteDm(dm) },
+  ];
+}
+
+/** Закрепить чат или канал вверху списка */
+export function pinChat(ch, pinned = !ch.pinned) {
+  const s = useStore.getState();
+  rpc('chat:pin', { channelId: ch.id, pinned })
+    .then(() => s.snack(pinned ? 'Закреплено вверху списка' : 'Откреплено', { icon: pinned ? 'keep' : 'keep_off' }))
+    .catch(err);
+}
+const pinItem = (ch) => ({ icon: ch.pinned ? 'keep_off' : 'keep', label: ch.pinned ? 'Открепить' : 'Закрепить', onClick: () => pinChat(ch) });
+
+/** Пункты меню канала MessangeGo */
+export function channelActions(ch) {
+  const s = useStore.getState();
+  const admin = ch.role === 'owner' || ch.role === 'admin';
+  return [
+    pinItem(ch),
+    { icon: 'link', label: 'Копировать ссылку @' + ch.handle, onClick: () => { navigator.clipboard.writeText('@' + ch.handle); s.snack('Ссылка скопирована', { icon: 'link' }); } },
+    admin && { icon: 'edit', label: 'Настройки канала', onClick: () => s.openDialog('channel-bc', { channel: ch }) },
+    'sep',
+    ch.role === 'owner'
+      ? { icon: 'delete', label: 'Удалить канал', danger: true, onClick: () => s.openDialog('confirm', { title: `Удалить канал «${ch.name}»?`, text: 'Все посты пропадут у всех подписчиков. Это нельзя отменить.', confirm: 'Удалить канал', danger: true, icon: 'delete', onConfirm: () => rpc('bc:delete', { channelId: ch.id }).catch(err) }) }
+      : { icon: 'logout', label: 'Отписаться', danger: true, onClick: () => s.openDialog('confirm', { title: `Отписаться от «${ch.name}»?`, text: 'Канал пропадёт из списка. Подписаться снова можно через поиск.', confirm: 'Отписаться', danger: true, icon: 'logout', onConfirm: () => rpc('bc:leave', { channelId: ch.id }).catch(err) }) },
   ];
 }

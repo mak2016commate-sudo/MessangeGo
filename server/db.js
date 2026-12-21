@@ -183,6 +183,27 @@ export function openDb(dataDir, { onWrite } = {}) {
     PRIMARY KEY (user_id, blocked_id)
   )`);
 
+  // 1.5: закрепление чатов и каналы MessangeGo (автор публикует посты, остальные подписываются)
+  if (!dmCols.has('pinned')) db.exec('ALTER TABLE dm_members ADD COLUMN pinned INTEGER DEFAULT 0');
+  db.exec(`CREATE TABLE IF NOT EXISTS bc_meta (
+    channel_id TEXT PRIMARY KEY REFERENCES channels(id) ON DELETE CASCADE,
+    owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    handle TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    color TEXT DEFAULT '#6750A4',
+    created_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS bc_subs (
+    channel_id TEXT NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role TEXT NOT NULL DEFAULT 'sub',
+    pinned INTEGER DEFAULT 0,
+    joined_at INTEGER NOT NULL,
+    PRIMARY KEY (channel_id, user_id)
+  );
+  CREATE INDEX IF NOT EXISTS idx_bc_subs_user ON bc_subs(user_id);`);
+  const bcCols = new Set(db.prepare('PRAGMA table_info(bc_meta)').all().map((c) => c.name));
+  if (!bcCols.has('avatar')) db.exec('ALTER TABLE bc_meta ADD COLUMN avatar TEXT');
+
   const cache = new Map();
   /** Prepared statement cache: q(sql).get/all/run */
   const q = (sql) => {

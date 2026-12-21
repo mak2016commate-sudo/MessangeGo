@@ -475,3 +475,10 @@ h2 { font-size: clamp(2.2rem, 4.6vw, 3.8rem); line-height: 1.05; font-weight: 82
 .pb-note .ms { font-size: 18px; }
 .btn.loading { opacity: .7; pointer-events: none; }
 @media (max-width: 900px) { .plus-wrap { grid-template-columns: 1fr; } }
+
+/* MessangeGo Hub — карточка во всю ширину */
+.dl-card.hub-card { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 20px 24px; }
+.dl-card.hub-card[hidden] { display: none; }
+.hub-card .hub-text h3 { margin-top: 0; }
+.hub-card .dl-pair { margin: 0; }
+@media (max-width: 860px) { .dl-card.hub-card { grid-template-columns: 1fr; } }

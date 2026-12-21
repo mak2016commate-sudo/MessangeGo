@@ -11,7 +11,8 @@ import { countryByCode } from '../lib/countries.js';
 import { UserName, PlusFrame } from '../components/plus.jsx';
 import { PeopleResults } from '../components/people.jsx';
 import { usePhone, PhoneBack } from '../lib/phone.jsx';
-import { personActions } from '../lib/chatActions.js';
+import { personActions, channelActions } from '../lib/chatActions.js';
+import { ChannelAvatar, ChannelResults } from '../components/channels.jsx';
 
 const EMPTY = [];
 const ROLE_ORDER = { owner: 0, admin: 1, member: 2 };
@@ -66,7 +67,7 @@ export function MainApp() {
   if (nav === 'chats') {
     if (channel) {
       main = <ChatView channel={channel} key={channel.id} />;
-      if (showMembers) side = <DmProfilePanel userId={channel.recipients?.[0]} />;
+      if (showMembers && channel.type !== 'broadcast') side = <DmProfilePanel userId={channel.recipients?.[0]} />;
     } else main = <ChatsEmpty />;
   } else if (nav === 'contacts') {
     main = view.userId === 'add' ? <AddContact /> : view.userId ? <ContactPage userId={view.userId} key={view.userId} /> : <ContactsEmpty />;
@@ -261,12 +262,22 @@ function ChatsPane() {
   const s = useStore();
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState('all');
-  const dms = useMemo(() => Object.values(s.dms)
-    .filter((d) => d.lastMessageId || s.previews[d.id] || d.id === s.view.channelId)
-    .sort((a, b) => ((s.previews[b.id]?.id || b.id) > (s.previews[a.id]?.id || a.id) ? 1 : -1)), [s.dms, s.previews, s.view.channelId]);
+  // личные чаты и каналы вместе; закреплённые — сверху (в порядке закрепления), остальные — по последнему сообщению
+  const dms = useMemo(() => [...Object.values(s.dms), ...Object.values(s.bchannels)]
+    .filter((d) => d.type === 'broadcast' || d.lastMessageId || s.previews[d.id] || d.id === s.view.channelId)
+    .sort((a, b) => {
+      if (!!a.pinned !== !!b.pinned) return a.pinned ? -1 : 1;
+      if (a.pinned && b.pinned) return a.pinned - b.pinned;
+      return (s.previews[b.id]?.id || b.lastMessageId || b.id) > (s.previews[a.id]?.id || a.lastMessageId || a.id) ? 1 : -1;
+    }), [s.dms, s.bchannels, s.previews, s.view.channelId]);
   const archivedCount = dms.filter((d) => d.archived).length;
   const list = dms.filter((d) => {
     if (!!d.archived !== (filter === 'archive')) return false;
+    if (d.type === 'broadcast') {
+      if (q && !(d.name.toLowerCase().includes(q.toLowerCase()) || d.handle?.toLowerCase().includes(q.toLowerCase().replace(/^@/, '')))) return false;
+      if (filter === 'unread') return s.unreadCounts[d.id] > 0;
+      return filter !== 'online';
+    }
     const u = s.users[d.recipients?.[0]];
     if (q && !(u && (u.displayName.toLowerCase().includes(q.toLowerCase()) || u.username.toLowerCase().includes(q.toLowerCase())))) return false;
     if (filter === 'unread') return s.unreadCounts[d.id] > 0;
@@ -297,8 +308,9 @@ function ChatsPane() {
             {dms.some((d) => d.archived && s.unreadCounts[d.id]) && <span className="count-badge muted-badge">{dms.filter((d) => d.archived && s.unreadCounts[d.id]).length}</span>}
           </button>
         )}
-        {list.map((d) => <ConversationRow key={d.id} dm={d} />)}
+        {list.map((d) => (d.type === 'broadcast' ? <BroadcastRow key={d.id} ch={d} /> : <ConversationRow key={d.id} dm={d} />))}
         <PeopleResults q={q} exclude={list.map((d) => d.recipients?.[0])} onPick={(u) => { s.openDm(u.id); setQ(''); }} />
+        <ChannelResults q={q} />
         {!list.length && !(filter === 'all' && archivedCount && !q) && (
           <div className="pane-empty">
             <div className="pe-art shape-cookie"><Icon name={q || filter !== 'all' ? 'search_off' : 'forum'} filled /></div>
@@ -309,6 +321,33 @@ function ChatsPane() {
         )}
       </div>
     </div>
+  );
+}
+
+/* Строка канала MessangeGo в списке чатов */
+function BroadcastRow({ ch }) {
+  const preview = useStore((s) => s.previews[ch.id]);
+  const unread = useStore((s) => s.unreadCounts[ch.id] || 0);
+  const selected = useStore((s) => s.view.channelId === ch.id);
+  const goHome = useStore((s) => s.goHome);
+  const openMenu = useMenu((m) => m.open);
+  const text = preview ? (preview.content || (preview.hasAttachments ? '📎 Вложение' : '')) : (ch.topic || 'Постов пока нет');
+  return (
+    <button className={`conv-row state ${selected ? 'selected' : ''} ${unread ? 'unread' : ''}`} onClick={() => goHome(ch.id)}
+      onContextMenu={(e) => { e.preventDefault(); openMenu(e, channelActions(ch)); }}>
+      <ChannelAvatar channel={ch} size={52} />
+      <div className="grow conv-text">
+        <div className="row conv-top">
+          <span className="conv-name grow ellipsis"><Icon name="campaign" size={16} className="conv-kind" />{ch.name}</span>
+          {ch.pinned > 0 && <Icon name="keep" size={16} className="conv-pin" />}
+          <span className="conv-time">{shortTime(preview?.createdAt)}</span>
+        </div>
+        <div className="row conv-bottom">
+          <span className="conv-preview grow ellipsis">{text}</span>
+          {unread > 0 && <span className="count-badge">{unread > 99 ? '99+' : unread}</span>}
+        </div>
+      </div>
+    </button>
   );
 }
 
@@ -333,6 +372,7 @@ function ConversationRow({ dm }) {
       <div className="grow conv-text">
         <div className="row conv-top">
           <UserName user={u} className="conv-name grow" badgeSize={15} />
+          {dm.pinned > 0 && <Icon name="keep" size={16} className="conv-pin" />}
           <span className="conv-time">{shortTime(preview?.createdAt)}</span>
         </div>
         <div className="row conv-bottom">
@@ -362,6 +402,7 @@ function ChatsEmpty() {
       <div className="body-l muted">Выберите чат слева или начните новый разговор.</div>
       <div className="row de-actions">
         <Button icon="edit_square" onClick={() => openDialog('newDm')}>Новый чат</Button>
+        <Button variant="tonal" icon="campaign" onClick={() => openDialog('channel-bc')}>Создать канал</Button>
         <Button variant="tonal" icon="person_add" onClick={() => goContacts('add')}>Добавить контакт</Button>
       </div>
     </div>

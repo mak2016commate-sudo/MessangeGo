@@ -13,6 +13,7 @@ const VOICE_EMOJI = ['🎙️', '🎧', '🛋️', '🎉', '🎮', '🎓', '☕'
 import { countryByCode } from '../lib/countries.js';
 import { UserName, PlusFrame, bannerStyle } from '../components/plus.jsx';
 import { PeopleResults } from '../components/people.jsx';
+import { ChannelDialog as BroadcastDialog } from '../components/channels.jsx';
 
 const GUILD_COLORS = ['#6750A4', '#0B57D0', '#00687A', '#146C2E', '#8C4A00', '#B3261E', '#984061', '#5B5D72'];
 
@@ -48,6 +49,7 @@ export function DialogHost() {
     case 'guildSettings': return <GuildSettingsDialog {...p} />;
     case 'channel': return <ChannelDialog {...p} />;
     case 'newDm': return <NewDmDialog {...p} />;
+    case 'channel-bc': return <BroadcastDialog {...p} />;
     case 'confirm': return <ConfirmDialog {...p} />;
     case 'deleteMessage': return <DeleteMessageDialog {...p} />;
     case 'settings': return <SettingsDialog {...p} />;
@@ -611,6 +613,12 @@ function NewDmDialog({ onClose }) {
         <div className="search"><Icon name="search" /><input autoFocus placeholder="Кому напишем? Ник или имя" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       </div>
       <div className="dialog-body" style={{ paddingBottom: 24 }}>
+        {!q && (
+          <button className="list-item state new-channel-item" onClick={() => s.openDialog('channel-bc')}>
+            <span className="nci-ic shape-cookie"><Icon name="campaign" filled /></span>
+            <div className="li-text"><span className="li-head">Создать канал</span><span className="li-sup">Публикуйте посты для подписчиков</span></div>
+          </button>
+        )}
         {friends.map((u) => (
           <button key={u.id} className="list-item state" onClick={() => s.openDm(u.id)}>
             <Avatar user={u} size={40} presence={s.presence[u.id] || 'offline'} ring="var(--md-sys-color-surface-container-high)" />

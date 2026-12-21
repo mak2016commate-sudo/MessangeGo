@@ -1,8 +1,20 @@
-# ✅ Официальный релиз MessangeGo 1.4.1
+# ✅ Официальный релиз MessangeGo 1.5.0
 
 Это официальная стабильная версия MessangeGo для Windows, Linux, Android и iPhone. Скачать и обновиться: https://mak2016commate-sudo.github.io/MessangeGo/
 
-## Что нового в MessangeGo 1.4.1
+## Что нового в MessangeGo 1.5.0
+
+**📣 Свои каналы.** «Новый чат» → «Создать канал»: название, ссылка @…, описание и картинка или цвет. Писать в канале можете только вы, подписчики читают и ставят реакции. Каналы находятся в поиске по названию или @ссылке — кнопка «Подписаться» прямо в результатах.
+
+**📌 Закреплённые чаты.** Правый клик по чату или каналу → «Закрепить» — он встанет наверх списка (до 10 штук).
+
+**🚀 MessangeGo Hub.** Отдельное приложение для Windows и Linux: само находит MessangeGo на компьютере, ставит, обновляет одной кнопкой (или автоматически) и запускает. На Linux — AppImage, .deb или Flatpak на выбор. Для Android и iPhone показывает QR-код и пошаговую инструкцию.
+
+**✈️ Telegram-канал** [@MessangeGo](https://t.me/MessangeGo) — новости и обновления. Ссылка теперь и на сайте.
+
+---
+
+### Что было в 1.4.1
 
 **📹 Видеозвонки.** В личном чате нажмите камеру в шапке — звонок сразу с видео. Камеру можно включать и выключать прямо во время разговора, а входящий звонок — принять «С видео». Окно видео можно сделать крупнее.
 
@@ -64,10 +76,12 @@
 Оплата только в рублях. Данные карты вводятся на странице платёжного сервиса и не попадают в MessangeGo, подписка сама не продлевается.
 
 ### Файлы
-- `MessangeGo-1.4.1-Setup.exe` — установщик для Windows 10/11
-- `MessangeGo-1.4.1-Portable.exe` — Windows без установки
-- `MessangeGo-1.4.1-x86_64.AppImage` — Linux, любой дистрибутив (`chmod +x` и запуск)
-- `MessangeGo-1.4.1-amd64.deb` — Ubuntu, Debian, Mint
-- `MessangeGo-1.4.1-x86_64.flatpak` — Flatpak (Fedora, Mint, Steam Deck и др.): `flatpak install MessangeGo-1.4.1-x86_64.flatpak`
-- `MessangeGo-1.4.1-Android.apk` — Android 8 и новее (открыть файл и нажать «Установить»)
+- `MessangeGo-Hub-1.5.0-Setup.exe` — **MessangeGo Hub** для Windows: установка и обновления одной кнопкой
+- `MessangeGo-Hub-1.5.0-x86_64.AppImage` — **MessangeGo Hub** для Linux
+- `MessangeGo-1.5.0-Setup.exe` — установщик для Windows 10/11
+- `MessangeGo-1.5.0-Portable.exe` — Windows без установки
+- `MessangeGo-1.5.0-x86_64.AppImage` — Linux, любой дистрибутив (`chmod +x` и запуск)
+- `MessangeGo-1.5.0-amd64.deb` — Ubuntu, Debian, Mint
+- `MessangeGo-1.5.0-x86_64.flatpak` — Flatpak (Fedora, Mint, Steam Deck и др.): `flatpak install MessangeGo-1.5.0-x86_64.flatpak`
+- `MessangeGo-1.5.0-Android.apk` — Android 8 и новее (открыть файл и нажать «Установить»)
 - `MessangeGo-iOS.ipa` — для iPhone и iPad (ставится через Sideloadly, инструкция на сайте)
