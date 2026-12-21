@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
     tags: ["v*"]
-    paths-ignore: ["website/**", "docs/**", "**/*.md", ".github/workflows/site.yml"]
+    paths-ignore: ["website/**", "docs/**", "**/*.md", ".github/workflows/site.yml", ".github/workflows/hub-ios.yml", "hub-mobile/ios/**"]
   workflow_dispatch:
 
 concurrency:
@@ -236,47 +236,7 @@ jobs:
           name: MessangeGo-Hub-Android
           path: out/*.apk
 
-  # MessangeGo Hub для iPhone (.ipa без подписи — ставится через Sideloadly)
-  hub-ios:
-    runs-on: macos-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: latest-stable
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24
-      - run: echo "V=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
-      - run: npm ci --no-audit --no-fund
-        working-directory: hub-mobile
-      - run: npx cap sync ios
-        working-directory: hub-mobile
-      # библиотека подписи zsign (MIT) — та же, что в Feather; закреплена на проверенной версии
-      - name: Библиотека подписи
-        run: |
-          git clone -q https://github.com/claration/zsign hub-mobile/ios/App/Vendor/zsign
-          git -C hub-mobile/ios/App/Vendor/zsign checkout -q c4ba9da4283031c07efa03bce42c4b8602d22e73
-      - name: Сборка .app (без подписи)
-        working-directory: hub-mobile/ios/App
-        run: |
-          set -o pipefail
-          xcodebuild -project App.xcodeproj -scheme App -configuration Release \
-            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
-            MARKETING_VERSION="$V" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build 2>&1 | tee build.log | tail -n 40 || { grep -E "error:|fatal error" build.log | sort -u | head -25 | while IFS= read -r l; do echo "::error::$l"; done; exit 1; }
-          test -d build/Build/Products/Release-iphoneos/App.app
-      - name: Упаковка в .ipa
-        working-directory: hub-mobile/ios/App/build/Build/Products/Release-iphoneos
-        run: |
-          rm -rf Payload && mkdir Payload
-          cp -R App.app Payload/
-          zip -qry "$GITHUB_WORKSPACE/MessangeGo-Hub-$V-iOS.ipa" Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MessangeGo-Hub-iOS
-          path: MessangeGo-Hub-*-iOS.ipa
+  # Hub для iPhone собирается отдельно: .github/workflows/hub-ios.yml
 
   # Проверка в эмуляторе: приложение ставится, запускается и не падает (снимок экрана — в артефактах)
   android-test:
@@ -310,7 +270,7 @@ jobs:
             android-logcat.txt
 
   publish:
-    needs: [windows, linux, flatpak, ios, android, hub-android, hub-ios]
+    needs: [windows, linux, flatpak, ios, android, hub-android]
     # выпуск выходит, даже если Flatpak или Hub для телефона не собрались — главное, чтобы были Windows, Linux, Android и iPhone
     if: ${{ !cancelled() && needs.windows.result == 'success' && needs.linux.result == 'success' && needs.android.result == 'success' && needs.ios.result == 'success' }}
     runs-on: ubuntu-latest
