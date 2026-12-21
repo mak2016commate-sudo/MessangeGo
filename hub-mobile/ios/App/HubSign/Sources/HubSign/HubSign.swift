@@ -76,6 +76,23 @@ public enum HubSign {
         return try sign(ipa: ipa, p12: p12URL, provision: provisionURL, password: Keychain.password() ?? "", stage: stage)
     }
 
+    /// Права для подписи. В профиле «для любых приложений» вместо имени стоит звёздочка — ставим имя приложения, как это делает Xcode.
+    /// Пустая строка — взять права из профиля как есть.
+    private static func entitlements(provision: URL, bundleId: String, in work: URL) throws -> String {
+        guard let profile = profileInfo(try Data(contentsOf: provision)), var ent = profile["Entitlements"] as? [String: Any],
+              let appId = ent["application-identifier"] as? String, appId.hasSuffix("*"), let dot = appId.firstIndex(of: ".") else { return "" }
+        let team = String(appId[...dot])
+        let full = team + bundleId
+        guard full.hasPrefix(appId.dropLast()) else { return "" }
+        ent["application-identifier"] = full
+        if let groups = ent["keychain-access-groups"] as? [String] {
+            ent["keychain-access-groups"] = groups.map { $0 == team + "*" ? full : $0 }
+        }
+        let url = work.appendingPathComponent("entitlements.plist")
+        try PropertyListSerialization.data(fromPropertyList: ent, format: .xml, options: 0).write(to: url)
+        return url.path
+    }
+
     /// Файлы внутри приложения с пометкой «запускаемый»; сама программа — всегда
     private static func executableFiles(in app: URL) -> [String] {
         let fm = FileManager.default
@@ -117,11 +134,12 @@ public enum HubSign {
         let executables = executableFiles(in: app)
         // removeProvision: false — положить профиль в приложение и учесть его в подписи (в библиотеке это чинит Vendor-правка, см. hub-ios.yml).
         // completion обязателен: библиотека вызывает его без проверки, без него приложение вылетает.
-        let ok = Zsign.sign(
+        let ok = try Zsign.sign(
             appPath: app.path,
             provisionPath: provision.path,
             p12Path: p12.path,
             p12Password: password,
+            entitlementsPath: try entitlements(provision: provision, bundleId: bundleId, in: work),
             removeProvision: false,
             completion: { _ in }
         )

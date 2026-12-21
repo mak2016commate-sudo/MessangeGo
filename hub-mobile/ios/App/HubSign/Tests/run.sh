@@ -45,18 +45,24 @@ swift test 2>&1 | tee "$T/test.log" | tail -n 60 || {
 BAD=0
 bad() { echo "::error::$1"; BAD=1; }
 
-# права прямо из подписи внутри программы (без codesign): блок 0xfade7171 = XML с правами
-cat > "$T/ents.py" <<'PY'
-import plistlib, struct, sys
-b = open(sys.argv[1], "rb").read()
-i = b.rfind(b"\xfa\xde\x71\x71")
-if i < 0: sys.exit("блока с правами нет")
-n = struct.unpack(">I", b[i + 4:i + 8])[0]
-d = plistlib.loads(b[i + 8:i + n])
-print(d)
-if d.get("application-identifier") != "HUBTEST001.*" or d.get("com.apple.developer.team-identifier") != "HUBTEST001" or d.get("get-task-allow") is not False:
-    sys.exit("права не совпадают с профилем")
-PY
+one() { tr '\n' '|' < "$1" | tr -d '\0' | head -c "${2:-3500}"; }
+APPID=HUBTEST001.com.messangego.app
+
+# для сравнения: тот же .ipa подписывает штатная программа Apple тем же сертификатом и с теми же правами
+mkdir "$T/apple" && ditto -x -k "$T/app.ipa" "$T/apple"
+AA=$(ls -d "$T"/apple/Payload/*.app); cp "$T/test.mobileprovision" "$AA/embedded.mobileprovision"
+cat > "$T/ent.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>application-identifier</key><string>$APPID</string><key>com.apple.developer.team-identifier</key><string>HUBTEST001</string><key>get-task-allow</key><false/></dict></plist>
+PLIST
+KC="$T/test.keychain-db"
+{ security create-keychain -p t "$KC" && security unlock-keychain -p t "$KC" && security import "$T/legacy.p12" -k "$KC" -P 1 -T /usr/bin/codesign \
+  && security set-key-partition-list -S apple-tool:,apple: -s -k t "$KC" > /dev/null \
+  && security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"') \
+  && codesign -f -s "$("$SSL" x509 -in "$T/cert.pem" -noout -fingerprint -sha1 | sed 's/.*=//;s/://g')" --keychain "$KC" --timestamp=none --generate-entitlement-der --entitlements "$T/ent.plist" "$AA"; } > "$T/apple.txt" 2>&1 || true
+{ codesign --verify --deep --strict --verbose=4 "$AA"; codesign -d --entitlements - --xml "$AA"; python3 -I Tests/verify.py "$AA" "$SSL" "$APPID"; } >> "$T/apple.txt" 2>&1 || true
+echo "::notice::ОБРАЗЕЦ Apple: $(one "$T/apple.txt")"
 
 for f in modern legacy; do
   mkdir "$T/$f" && ditto -x -k "$T/signed-$f.p12.ipa" "$T/$f"
@@ -67,7 +73,9 @@ for f in modern legacy; do
   codesign -dvv "$APP" > "$T/info.txt" 2>&1 || bad "$f: подпись не читается: $(head -c 200 "$T/info.txt")"
   grep -q "Identifier=com.messangego.app" "$T/info.txt" || bad "$f: не тот идентификатор"
   grep -q "TeamIdentifier=HUBTEST001" "$T/info.txt" || bad "$f: не та команда"
-  python3 -I "$T/ents.py" "$APP/App" > "$T/ents.txt" 2>&1 || bad "$f: права: $(tr '\n' ' ' < "$T/ents.txt" | head -c 400)"
+  python3 -I Tests/verify.py "$APP" "$SSL" "$APPID" > "$T/own.txt" 2>&1 || bad "$f: сверка подписи не прошла"
+  echo "::notice::$f сверка: $(one "$T/own.txt")"
+  echo "::notice::$f codesign: $(one "$T/info.txt")"
   RC=0; codesign -d --entitlements - --xml "$APP" > "$T/cs.xml" 2> "$T/cs.err" || RC=$?
   grep -q "HUBTEST001" "$T/cs.xml" || bad "$f: codesign не показал права (код $RC): $(tr '\n' ' ' < "$T/cs.err" | head -c 300) / $(tr -d '\0' < "$T/cs.xml" | tr '\n' ' ' | head -c 200)"
   # целостность: недоверие к тестовому сертификату допустимо, испорченные файлы — нет
