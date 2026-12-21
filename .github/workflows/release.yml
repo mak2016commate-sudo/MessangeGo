@@ -294,6 +294,8 @@ jobs:
 
   publish:
     needs: [windows, linux, flatpak, ios, android, hub-android, hub-ios]
+    # выпуск выходит, даже если Flatpak или Hub для телефона не собрались — главное, чтобы были Windows, Linux, Android и iPhone
+    if: ${{ !cancelled() && needs.windows.result == 'success' && needs.linux.result == 'success' && needs.android.result == 'success' && needs.ios.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
