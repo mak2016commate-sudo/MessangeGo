@@ -249,36 +249,95 @@
   /* ───── загрузки ───── */
   const fmtSize = (b) => (b / 1024 / 1024).toFixed(1).replace('.', ',') + ' МБ';
   const note = (html) => { const n = $('#dlNote'); n.hidden = false; n.lastElementChild.innerHTML = html; };
+  // все файлы выпуска: kind → { name, size, url }
+  const FILES = {};
   const setFile = (kind, file) => {
+    FILES[kind] = file;
     $$(`[data-file="${kind}"]`).forEach((a) => { a.href = file.url; a.setAttribute('download', file.name); a.dataset.ready = '1'; });
     $$(`[data-size="${kind}"]`).forEach((s) => { s.textContent = fmtSize(file.size); });
-    if (kind === 'hub-win' || kind === 'hub-linux') $('#hubCard').hidden = false;
-    if (kind === 'android') {
-      const card = $('#androidCard');
-      card.classList.remove('soon');
-      card.classList.add('glow');
-      $('.dl-ic', card).classList.remove('soon-ic');
-      $('[data-android-text]', card).innerHTML = 'Файл .apk для телефонов и планшетов. Откройте его после скачивания — <a href="#faq" data-tab-link="faq"><b>как установить</b></a>.';
-      $('[data-android-meta]', card).hidden = false;
-      const btn = $('[data-file="android"]', card);
-      btn.classList.remove('disabled', 'outlined');
-      btn.classList.add('tonal');
-      btn.innerHTML = '<span class="ms">download</span><span>Скачать .apk</span>';
-    }
-    if (kind === 'ios') {
-      const card = $('#iosCard');
-      card.classList.remove('soon');
-      card.classList.add('glow');
-      $('.dl-ic', card).classList.remove('soon-ic');
-      $('[data-ios-text]', card).innerHTML = 'Файл .ipa для iPhone и iPad. Ставится через Sideloadly — <a href="#faq" data-tab-link="faq"><b>как установить</b></a>.';
-      $('[data-ios-meta]', card).hidden = false;
-      const btn = $('[data-file="ios"]', card);
-      btn.classList.remove('disabled', 'outlined');
-      btn.classList.add('tonal');
-      btn.innerHTML = '<span class="ms">download</span><span>Скачать .ipa</span>';
-    }
   };
-  const kindOf = (name) => (/hub.*\.exe$/i.test(name) ? 'hub-win' : /hub.*\.appimage$/i.test(name) ? 'hub-linux' : /setup.*\.exe$/i.test(name) ? 'setup' : /portable.*\.exe$/i.test(name) ? 'portable' : /\.ipa$/i.test(name) ? 'ios' : /\.apk$/i.test(name) ? 'android' : /\.appimage$/i.test(name) ? 'linux' : /\.deb$/i.test(name) ? 'deb' : /\.flatpak$/i.test(name) ? 'flatpak' : 'other');
+
+  /* ───── «Скачать Hub»: устройство → (формат для Linux) → файл и инструкция ───── */
+  (() => {
+    const wiz = $('#hubWizard'); if (!wiz) return;
+    const steps = $$('.hubw-step', wiz);
+    const show = (name) => {
+      steps.forEach((st) => { st.hidden = st.dataset.step !== name; });
+      const cur = steps.find((st) => st.dataset.step === name);
+      if (cur) { cur.classList.remove('in'); void cur.offsetWidth; cur.classList.add('in'); }
+      wiz.classList.toggle('open', !!name);
+    };
+    const ua = navigator.userAgent;
+    const guess = /Android/i.test(ua) ? 'android' : /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? 'ios' : /Linux|X11|CrOS/i.test(ua) ? 'linux' : /Windows/i.test(ua) ? 'windows' : null;
+    const names = { windows: 'Windows', linux: 'Linux', android: 'Android', ios: 'iPhone' };
+    if (guess) {
+      $('#hubDetected').textContent = 'похоже, у вас ' + names[guess];
+      $(`[data-device="${guess}"]`, wiz)?.classList.add('guess');
+    }
+    // что скачивать: Hub, если он есть в выпуске, иначе — само приложение
+    const PLAN = {
+      windows: () => (FILES['hub-win'] ? { file: FILES['hub-win'], hub: true, how: [
+        'Откройте скачанный файл — Hub установится в один клик.',
+        'Если Windows покажет «Система Windows защитила ваш компьютер», нажмите <b>Подробнее → Выполнить в любом случае</b>.',
+        'В Hub нажмите <b>«Установить»</b> — он скачает и поставит MessangeGo, а потом будет обновлять его сам.',
+      ] } : { file: FILES.setup, how: ['Откройте скачанный установщик и следуйте шагам.', 'Если Windows покажет «Система Windows защитила ваш компьютер», нажмите <b>Подробнее → Выполнить в любом случае</b>.'] }),
+      appimage: () => (FILES['hub-linux'] ? { file: FILES['hub-linux'], hub: true, how: [
+        'Откройте свойства файла и включите <b>«Разрешить запуск как программу»</b> — или в терминале: <code>chmod +x MessangeGo-Hub-*.AppImage</code>.',
+        'Запустите его двойным щелчком. Если система попросит FUSE — поставьте пакет <code>libfuse2</code>.',
+        'В Hub нажмите <b>«Установить»</b> — MessangeGo появится в меню приложений.',
+      ] } : { file: FILES.linux, how: ['<code>chmod +x MessangeGo-*.AppImage</code> и запуск двойным щелчком.'] }),
+      deb: () => (FILES['hub-deb'] ? { file: FILES['hub-deb'], hub: true, how: [
+        'Откройте файл в «Центре приложений» — или в терминале: <code>sudo apt install ./MessangeGo-Hub-*.deb</code>.',
+        'Запустите <b>MessangeGo Hub</b> из меню приложений.',
+        'Нажмите <b>«Установить»</b> — Hub поставит MessangeGo и будет его обновлять.',
+      ] } : { file: FILES.deb, how: ['<code>sudo apt install ./MessangeGo-*.deb</code> — и MessangeGo появится в меню.'] }),
+      flatpak: () => ({ file: FILES.flatpak, how: [
+        'Flatpak — это сразу MessangeGo (Hub внутри песочницы Flatpak работать не может).',
+        'Откройте файл в «Центре приложений» (GNOME Software, Discover) или выполните <code>flatpak install MessangeGo-*.flatpak</code>.',
+        'Запуск — из меню или командой <code>flatpak run com.messangego.app</code>. Новые версии: скачайте файл ещё раз и откройте.',
+      ] }),
+      android: () => ({ file: FILES.android, how: [
+        'Hub — программа для компьютера, а на телефон сразу скачивается MessangeGo.',
+        'Откройте скачанный файл <b>.apk</b> и разрешите установку из этого источника, если телефон спросит.',
+        'Новая версия: снова нажмите «Скачать Hub» → Android и поставьте поверх — все чаты сохранятся.',
+      ] }),
+      ios: () => ({ file: FILES.ios, how: [
+        'Hub — программа для компьютера, а для iPhone скачивается файл <b>.ipa</b> с MessangeGo.',
+        'Установите <b>Sideloadly</b> на компьютер, подключите iPhone кабелем и перетащите .ipa в окно Sideloadly → Start.',
+        'На iPhone: <b>Настройки → Основные → VPN и управление устройством</b> → доверять.',
+      ] }),
+    };
+    const dl = $('#hubAgain');
+    const start = (key) => {
+      const p = PLAN[key]();
+      if (!p.file) {
+        if (ghRepo) { window.open(`https://github.com/${ghRepo}/releases`, '_blank', 'noopener'); toast('Открываю страницу выпусков на GitHub'); }
+        else toast('Файлы ещё загружаются — попробуйте через пару секунд');
+        return;
+      }
+      $('#hubDoneTitle').textContent = p.hub ? 'Hub скачивается' : 'MessangeGo скачивается';
+      $('#hubFileName').textContent = p.file.name;
+      $('#hubFileSize').textContent = p.file.size ? fmtSize(p.file.size) : '';
+      dl.href = p.file.url; dl.setAttribute('download', p.file.name);
+      dl.click(); // сама загрузка — по ссылке «Скачать ещё раз»
+      $('#hubHowto').innerHTML = p.how.map((h) => `<li>${h}</li>`).join('');
+      $('[data-back]', $('[data-step="done"]', wiz)).dataset.back = key === 'appimage' || key === 'deb' || key === 'flatpak' ? 'linux' : 'device';
+      show('done');
+      toast('Загрузка началась — ' + p.file.name);
+    };
+    $('#hubGo').addEventListener('click', () => show(wiz.classList.contains('open') ? null : 'device'));
+    wiz.addEventListener('click', (e) => {
+      const d = e.target.closest('[data-device]');
+      if (d) { if (d.dataset.device === 'linux') show('linux'); else start(d.dataset.device); return; }
+      const f = e.target.closest('[data-format]');
+      if (f) { start(f.dataset.format); return; }
+      const back = e.target.closest('[data-back]');
+      if (back) show(back.dataset.back);
+    });
+    // кнопка «Скачать» наверху сразу открывает выбор устройства
+    $$('[data-dl-primary]').forEach((a) => a.addEventListener('click', () => setTimeout(() => show('device'), 50)));
+  })();
+  const kindOf = (name) => (/hub.*\.exe$/i.test(name) ? 'hub-win' : /hub.*\.appimage$/i.test(name) ? 'hub-linux' : /hub.*\.deb$/i.test(name) ? 'hub-deb' : /setup.*\.exe$/i.test(name) ? 'setup' : /portable.*\.exe$/i.test(name) ? 'portable' : /\.ipa$/i.test(name) ? 'ios' : /\.apk$/i.test(name) ? 'android' : /\.appimage$/i.test(name) ? 'linux' : /\.deb$/i.test(name) ? 'deb' : /\.flatpak$/i.test(name) ? 'flatpak' : 'other');
   // посетитель с Linux — главная кнопка ведёт на версию для Linux
   const onLinux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
   if (/Android/.test(navigator.userAgent)) $('[data-dl-primary]').forEach((a) => { const t = a.querySelector('span:last-child'); if (t) t.textContent = 'Скачать для Android'; });
@@ -384,7 +443,7 @@
         const av = $('#plusAv'); av.textContent = ''; av.style.backgroundImage = '';
         // сначала буква; фото — только если оно действительно загрузилось (иначе был пустой кружок)
         av.textContent = [...(u.displayName || u.username || '?').trim()][0]?.toUpperCase() || '?';
-        if (u.avatar) { const im = new Image(); im.onload = () => { av.textContent = ''; av.style.backgroundImage = 'url("' + im.src + '")'; }; im.src = API + u.avatar; }
+        if (u.avatar) { const im = new Image(); im.onload = () => { if (!im.naturalWidth) return; av.textContent = ''; av.style.backgroundImage = 'url("' + im.src + '")'; }; im.src = API + u.avatar; }
         $('#plusUser').hidden = false;
         if (u.mode === 'off' || u.ready === false) { $('#plusPay').disabled = true; msg('Оплата скоро заработает — загляните чуть позже', true); }
         else $('#plusPay').disabled = false;

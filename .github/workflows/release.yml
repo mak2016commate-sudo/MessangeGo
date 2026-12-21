@@ -57,7 +57,7 @@ jobs:
       - name: Сборка MessangeGo Hub для Linux
         run: |
           node -e "const f='hub/package.json',p=require('./'+f);p.version=require('./package.json').version;require('fs').writeFileSync(f,JSON.stringify(p,null,2))"
-          npx electron-builder --projectDir hub --linux AppImage --publish never
+          npx electron-builder --projectDir hub --linux AppImage deb --publish never
       - name: Проверка запуска AppImage
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libfuse2t64 > /dev/null
@@ -85,6 +85,7 @@ jobs:
             release/*.AppImage
             release/*.deb
             release-hub/*.AppImage
+            release-hub/*.deb
 
   flatpak:
     # Flatpak — третий вариант для Linux. Если сборка не удалась, выпуск всё равно выходит (без этого файла)

@@ -7,7 +7,7 @@
   <meta name="description" content="MessangeGo — бесплатный мессенджер в стиле Material 3: чаты, сообщества, голосовой эфир, голосовые и кружки. Облачный сервер, вход по номеру с кодом в Telegram и защита почтой. Windows, Linux, Android и iPhone.">
   <meta name="theme-color" content="#121016">
   <link rel="icon" href="assets/icon.png">
-  <link rel="stylesheet" href="style.css?v=20">
+  <link rel="stylesheet" href="style.css?v=21">
 </head>
 <body>
   <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -125,7 +125,7 @@
       </div>
       <figure class="film reveal" id="film">
         <div class="film-frame">
-          <video id="filmVideo" preload="none" playsinline poster="assets/demo-poster.jpg?v=20" data-4k="assets/demo-4k.mp4?v=20" data-hd="assets/demo-1080.mp4?v=20"></video>
+          <video id="filmVideo" preload="none" playsinline poster="assets/demo-poster.jpg?v=21" data-4k="assets/demo-4k.mp4?v=21" data-hd="assets/demo-1080.mp4?v=21"></video>
           <div class="film-spin" aria-hidden="true"><span></span></div>
           <button class="film-play" id="filmPlay" aria-label="Смотреть обзор">
             <span class="film-play-shape cookie"><span class="ms fill">play_arrow</span></span>
@@ -282,7 +282,7 @@
             <button class="btn filled" id="plusFind"><span class="ms">search</span>Найти</button>
           </form>
           <div class="pb-user" id="plusUser" hidden>
-            <div class="pb-av" id="plusAv"></div>
+            <div class="pb-av" id="plusAv">?</div>
             <div class="pb-who"><b id="plusName"></b><span id="plusUname"></span></div>
             <button class="btn filled" id="plusPay"><span class="ms">diamond</span>Оплатить 200 ₽</button>
           </div>
@@ -296,71 +296,47 @@
       <div class="section-head reveal">
         <span class="eyebrow">Скачать</span>
         <h2>MessangeGo <span class="grad" data-version-v>1.5.0</span></h2>
-        <p>Выберите, как установить. Аккаунт общий на всех устройствах — войдите тем же номером на компьютере и на iPhone.</p>
+        <p>Одна кнопка — и выбираете своё устройство. Аккаунт общий на всех устройствах — войдите тем же номером на компьютере и на iPhone.</p>
       </div>
-      <div class="dl-grid">
-        <article class="dl-card hub-card glow reveal" id="hubCard" hidden>
-          <span class="badge">Новое</span>
-          <span class="dl-ic cookie"><span class="ms fill">rocket_launch</span></span>
-          <div class="hub-text">
-            <h3>MessangeGo Hub — установка и обновления одной кнопкой</h3>
-            <p>Маленькое приложение: само находит MessangeGo на компьютере, ставит его, обновляет до новой версии (можно автоматически) и запускает. Для телефонов показывает QR-код со ссылкой на файл.</p>
+      <div class="hubw reveal" id="hubWizard">
+        <div class="hubw-hero">
+          <span class="hubw-ic cookie"><img src="assets/icon.png" alt=""></span>
+          <div class="hubw-text">
+            <span class="hubw-tag"><span class="ms">rocket_launch</span>MessangeGo Hub</span>
+            <h3>Скачайте Hub — он всё сделает сам</h3>
+            <p>Hub ставит MessangeGo, сам находит новые версии и обновляет их одной кнопкой, а ещё запускает приложение. Выберите устройство — нужный файл скачается сразу.</p>
           </div>
-          <div class="dl-pair">
-            <a class="btn filled lg" data-file="hub-win" href="#"><span class="ms">desktop_windows</span>Hub для Windows</a>
-            <a class="btn tonal lg" data-file="hub-linux" href="#"><span class="ms">terminal</span>Hub для Linux</a>
+          <button class="btn filled lg hubw-go" id="hubGo"><span class="ms">download</span>Скачать Hub</button>
+        </div>
+
+        <div class="hubw-step" data-step="device" hidden>
+          <div class="hubw-head"><b>Ваше устройство</b><span class="muted" id="hubDetected"></span></div>
+          <div class="hubw-tiles four">
+            <button class="hubw-tile" data-device="windows"><span class="ms fill">desktop_windows</span><b>Windows</b><small>10 и 11</small></button>
+            <button class="hubw-tile" data-device="linux"><span class="ms fill">terminal</span><b>Linux</b><small>AppImage · .deb · Flatpak</small></button>
+            <button class="hubw-tile" data-device="android"><span class="ms fill">android</span><b>Android</b><small>8 и новее</small></button>
+            <button class="hubw-tile" data-device="ios"><span class="ms fill">phone_iphone</span><b>iPhone и iPad</b><small>через Sideloadly</small></button>
           </div>
-        </article>
-        <article class="dl-card main glow reveal">
-          <span class="badge">Рекомендуем</span>
-          <span class="dl-ic cookie"><span class="ms fill">install_desktop</span></span>
-          <h3>Установщик для Windows</h3>
-          <p>Ярлык на рабочем столе и в «Пуске», выбор папки установки.</p>
-          <div class="dl-meta"><span><span class="ms">deployed_code</span><span data-size="setup">~142 МБ</span></span><span><span class="ms">desktop_windows</span>Windows 10 / 11, x64</span></div>
-          <a class="btn filled lg block" data-file="setup" href="#"><span class="ms">download</span>Скачать установщик</a>
-        </article>
-        <article class="dl-card glow reveal">
-          <span class="dl-ic cookie alt"><span class="ms fill">usb</span></span>
-          <h3>Портативная версия</h3>
-          <p>Без установки — запускается с флешки или из любой папки.</p>
-          <div class="dl-meta"><span><span class="ms">deployed_code</span><span data-size="portable">~130 МБ</span></span><span><span class="ms">desktop_windows</span>Windows 10 / 11, x64</span></div>
-          <a class="btn tonal lg block" data-file="portable" href="#"><span class="ms">download</span>Скачать .exe</a>
-        </article>
-        <article class="dl-card glow reveal" id="linuxCard">
-          <span class="dl-ic cookie linux-ic"><span class="ms fill">terminal</span></span>
-          <h3>Linux</h3>
-          <p>AppImage — один файл для любого дистрибутива. Для Ubuntu, Debian и Mint есть пакет .deb, а для Fedora, Mint, Steam Deck и других — Flatpak.</p>
-          <div class="dl-meta"><span><span class="ms">deployed_code</span><span data-size="linux">~110 МБ</span></span><span><span class="ms">computer</span>Ubuntu, Debian, Fedora, Arch… x64</span></div>
-          <div class="dl-pair three">
-            <a class="btn tonal lg" data-file="linux" href="#"><span class="ms">download</span>AppImage</a>
-            <a class="btn outlined lg" data-file="deb" href="#"><span class="ms">download</span>.deb</a>
-            <a class="btn outlined lg" data-file="flatpak" href="#"><span class="ms">download</span>Flatpak</a>
+        </div>
+
+        <div class="hubw-step" data-step="linux" hidden>
+          <div class="hubw-head"><button class="hubw-back" data-back="device"><span class="ms flip">arrow_forward</span></button><b>Какой формат?</b></div>
+          <div class="hubw-tiles three">
+            <button class="hubw-tile" data-format="appimage"><span class="ms fill">deployed_code</span><b>AppImage</b><small>Любой дистрибутив — один файл</small></button>
+            <button class="hubw-tile" data-format="deb"><span class="ms fill">install_desktop</span><b>.deb</b><small>Ubuntu, Debian, Mint</small></button>
+            <button class="hubw-tile" data-format="flatpak"><span class="ms fill">devices</span><b>Flatpak</b><small>Fedora, Steam Deck и другие</small></button>
           </div>
-        </article>
-        <article class="dl-card soon reveal" id="iosCard">
-          <span class="dl-ic cookie soon-ic"><span class="ms fill">phone_iphone</span></span>
-          <h3>iPhone и iPad</h3>
-          <p data-ios-text>Файл .ipa для iPhone и iPad.</p>
-          <div class="dl-meta" data-ios-meta hidden><span><span class="ms">deployed_code</span><span data-size="ios">—</span></span><span><span class="ms">phone_iphone</span>iOS 16 и новее</span></div>
-          <a class="btn outlined lg block disabled" data-file="ios" href="#"><span class="ms">schedule</span><span>Скоро</span></a>
-        </article>
-        <article class="dl-card soon reveal" id="androidCard">
-          <span class="dl-ic cookie soon-ic android-ic"><span class="ms fill">android</span></span>
-          <h3>Android</h3>
-          <p data-android-text>Скоро. Аккаунты общие — войдёте тем же номером.</p>
-          <div class="dl-meta" data-android-meta hidden><span><span class="ms">deployed_code</span><span data-size="android">—</span></span><span><span class="ms">smartphone</span>Android 8 и новее</span></div>
-          <a class="btn outlined lg block disabled" data-file="android" href="#"><span class="ms">schedule</span><span>Скоро</span></a>
-        </article>
-      </div>
-      <div class="note reveal" id="dlNote" hidden><span class="ms">info</span><span></span></div>
-      <div class="card reveal install-steps">
-        <h3>После скачивания</h3>
-        <div class="mini-steps">
-          <div><span class="cookie">1</span><p>Запустите файл. Если Windows покажет «Система Windows защитила ваш компьютер» — нажмите <b>Подробнее → Выполнить в любом случае</b> (приложение пока без цифровой подписи).</p></div>
-          <div><span class="cookie">2</span><p>Приложение само подключится к <b>облаку MessangeGo</b>. Введите номер телефона и нажмите <b>«Открыть Telegram»</b>.</p></div>
-          <div><span class="cookie">3</span><p>В боте нажмите <b>«Поделиться номером»</b>, введите код из Telegram и придумайте имя. Готово!</p></div>
+        </div>
+
+        <div class="hubw-step" data-step="done" hidden>
+          <div class="hubw-head"><button class="hubw-back" data-back="device"><span class="ms flip">arrow_forward</span></button><b id="hubDoneTitle">Скачивание началось</b></div>
+          <div class="hubw-done">
+            <div class="hubw-file"><span class="ms fill" id="hubFileIc">check_circle</span><div><b id="hubFileName">—</b><small id="hubFileSize"></small></div><a class="btn tonal" id="hubAgain" href="#"><span class="ms">replay</span>Скачать ещё раз</a></div>
+            <ol class="hubw-howto" id="hubHowto"></ol>
+          </div>
         </div>
       </div>
+      <div class="note reveal" id="dlNote" hidden><span class="ms">info</span><span></span></div>
     </section>
 
     <!-- ═════════════ СВОЙ СЕРВЕР ═════════════ -->
@@ -440,6 +416,6 @@ MAIL_WEBHOOK_URL=https://script.google.com/…/exec MAIL_WEBHOOK_SECRET=…</cod
 
   <div class="toast" id="toast"></div>
   <script src="config.js?v=19"></script>
-  <script src="app.js?v=20"></script>
+  <script src="app.js?v=21"></script>
 </body>
 </html>
