@@ -12,6 +12,7 @@ import { openDb, newId } from './db.js';
 import { fileURLToPath } from 'node:url';
 import { createSmsProvider } from './sms.js';
 import { createTgBot } from './tgbot.js';
+import { createIceProvider } from './ice.js';
 import { createMailer } from './mail.js';
 import { createConfigStore } from './config.js';
 
@@ -170,6 +171,8 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     : null;
   tgBot?.init();
   // если бот настроен, коды идут только через него — даже когда Telegram временно недоступен
+  const ice = createIceProvider({ log });
+  ice.get(); // заранее получаем пароли ретранслятора, чтобы вход в эфир не ждал
   const phoneMode = () => (tgBot ? 'tgbot' : sms.mode);
   app.use('/uploads', express.static(uploadsDir, { maxAge: '30d', immutable: true }));
   // на хостинге файла может не быть на временном диске — берём его из облака
@@ -194,7 +197,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     }
   };
 
-  app.get('/api/health', (req, res) => res.json({ app: APP_ID, version: SERVER_VERSION, smsMode: phoneMode(), mailMode: mailer.mode, storage: cloud ? 'cloud' : 'local' }));
+  app.get('/api/health', (req, res) => res.json({ app: APP_ID, version: SERVER_VERSION, smsMode: phoneMode(), mailMode: mailer.mode, storage: cloud ? 'cloud' : 'local', voiceRelay: ice.mode }));
 
   // На публичном сервере (Render или задан PUBLIC_URL) тестовый режим запрещён:
   // показ кода прямо в приложении позволил бы войти в чужой аккаунт. Разрешить можно ALLOW_DEV_CODES=1.
@@ -1020,7 +1023,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     });
 
     // ── голос (WebRTC signaling) ──
-    on('voice:join', ({ channelId }) => {
+    on('voice:join', async ({ channelId }) => {
       const ch = requireChannel(uid, channelId);
       if (ch.type !== 'voice' && ch.type !== 'dm') fail('Это не голосовая комната');
       leaveVoice(uid);
@@ -1029,7 +1032,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
       voice.get(ch.id).set(uid, { socketId: socket.id, muted: false, deafened: false });
       userVoice.set(uid, ch.id);
       io.to(roomsForChannel(ch)).emit('voice:update', { channelId: ch.id, members: voiceMembers(ch.id) });
-      return { peers };
+      return { peers, iceServers: await ice.get() };
     });
 
     on('voice:leave', () => { leaveVoice(uid, socket.id); return { ok: true }; });

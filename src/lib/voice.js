@@ -13,7 +13,8 @@ export const useVoice = create(() => ({
   ping: null,
 }));
 
-const ICE = [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }];
+// Сервер присылает их при входе в эфир: STUN + ретранслятор TURN (если настроен) — чтобы эфир соединялся в любой сети
+let ICE = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 const peers = new Map(); // userId -> { pc, audio, pending: [], analyser }
 let localStream = null;
 let audioCtx = null;
@@ -160,7 +161,8 @@ export async function joinVoice(channelId) {
     const muted = useVoice.getState().muted || useVoice.getState().deafened;
     localStream.getAudioTracks().forEach((t) => { t.enabled = !muted; });
     watch(myId(), localStream);
-    const { peers: existing } = await rpc('voice:join', { channelId });
+    const { peers: existing, iceServers } = await rpc('voice:join', { channelId });
+    if (Array.isArray(iceServers) && iceServers.length) ICE = iceServers;
     lastMembers = [...existing.map((userId) => ({ userId })), { userId: myId() }];
     for (const uid of existing) createPeer(uid, true);
     const vs = useVoice.getState();
