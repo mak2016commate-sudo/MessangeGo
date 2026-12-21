@@ -7,7 +7,7 @@
   <meta name="description" content="MessangeGo — бесплатный мессенджер в стиле Material 3: чаты, сообщества, голосовой эфир, голосовые и кружки. Облачный сервер, вход по номеру с кодом в Telegram и защита почтой. Windows, Linux, Android и iPhone.">
   <meta name="theme-color" content="#121016">
   <link rel="icon" href="assets/icon.png">
-  <link rel="stylesheet" href="style.css?v=17">
+  <link rel="stylesheet" href="style.css?v=18">
 </head>
 <body>
   <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -38,7 +38,7 @@
     <section class="panel" id="home" role="tabpanel">
       <div class="hero">
         <div class="hero-text">
-          <span class="pill reveal"><span class="pulse"></span>Новое в <span data-version>1.3.2</span>: MessangeGo Plus — крылья, светящийся ник и GIF-аватарки</span>
+          <span class="pill reveal"><span class="pulse"></span>Новое в <span data-version>1.4.0</span>: галочки прочтения, Flatpak для Linux и отмена оплаты</span>
           <h1 class="reveal">Общайтесь<br><span class="grad">по-своему</span></h1>
           <p class="lead reveal">Чаты, сообщества с комнатами, голосовой эфир, голосовые и кружки — в мессенджере, который выглядит как ваш телефон на Android. Работает через облако — общайтесь из любой точки мира, где есть интернет. Установил, ввёл номер, получил код в Telegram — и вы внутри.</p>
           <div class="hero-cta reveal">
@@ -262,7 +262,7 @@
         <p>Поддержите MessangeGo и сделайте профиль особенным. Переписка, звонки и всё остальное остаются бесплатными.</p>
       </div>
       <figure class="film reveal">
-        <div class="film-frame"><video id="plusVideo" controls playsinline preload="metadata" poster="assets/plus-poster.jpg?v=17" src="assets/plus-promo.mp4?v=17"></video></div>
+        <div class="film-frame"><video id="plusVideo" controls playsinline preload="metadata" poster="assets/plus-poster.jpg?v=18" src="assets/plus-promo.mp4?v=18"></video></div>
         <figcaption>Ролик о подписке: значок-кристалл, светящийся ник, крылья и GIF-аватарки.</figcaption>
       </figure>
       <div class="plus-wrap">
@@ -295,7 +295,7 @@
     <section class="panel" id="download" role="tabpanel" hidden>
       <div class="section-head reveal">
         <span class="eyebrow">Скачать</span>
-        <h2>MessangeGo <span class="grad" data-version-v>1.3.2</span></h2>
+        <h2>MessangeGo <span class="grad" data-version-v>1.4.0</span></h2>
         <p>Выберите, как установить. Аккаунт общий на всех устройствах — войдите тем же номером на компьютере и на iPhone.</p>
       </div>
       <div class="dl-grid">
@@ -317,11 +317,12 @@
         <article class="dl-card glow reveal" id="linuxCard">
           <span class="dl-ic cookie linux-ic"><span class="ms fill">terminal</span></span>
           <h3>Linux</h3>
-          <p>AppImage — один файл для любого дистрибутива. Для Ubuntu, Debian и Mint есть пакет .deb.</p>
+          <p>AppImage — один файл для любого дистрибутива. Для Ubuntu, Debian и Mint есть пакет .deb, а для Fedora, Mint, Steam Deck и других — Flatpak.</p>
           <div class="dl-meta"><span><span class="ms">deployed_code</span><span data-size="linux">~110 МБ</span></span><span><span class="ms">computer</span>Ubuntu, Debian, Fedora, Arch… x64</span></div>
-          <div class="dl-pair">
+          <div class="dl-pair three">
             <a class="btn tonal lg" data-file="linux" href="#"><span class="ms">download</span>AppImage</a>
             <a class="btn outlined lg" data-file="deb" href="#"><span class="ms">download</span>.deb</a>
+            <a class="btn outlined lg" data-file="flatpak" href="#"><span class="ms">download</span>Flatpak</a>
           </div>
         </article>
         <article class="dl-card soon reveal" id="iosCard">
@@ -407,7 +408,7 @@ MAIL_WEBHOOK_URL=https://script.google.com/…/exec MAIL_WEBHOOK_SECRET=…</cod
         <details class="reveal"><summary>Windows ругается на неизвестного издателя<span class="ms">expand_more</span></summary><p>У приложения пока нет платного сертификата цифровой подписи. Нажмите «Подробнее» и «Выполнить в любом случае». Скачивайте MessangeGo только с этого сайта.</p></details>
         <details class="reveal"><summary>Нужно ли что-то настраивать для общения через интернет?<span class="ms">expand_more</span></summary><p>Нет. Приложение по умолчанию подключается к облаку MessangeGo — общаться можно откуда угодно. Если облако долго не использовали, первое подключение может занять до минуты, пока сервер просыпается.</p></details>
         <details class="reveal"><summary>Как установить на Android?<span class="ms">expand_more</span></summary><p>Скачайте файл <b>.apk</b> на телефоне и откройте его из уведомления или из «Загрузок». Android спросит разрешение устанавливать приложения из этого источника (браузера или «Файлов») — включите его и нажмите «Установить». Обновления ставятся так же, поверх старой версии: чаты и вход сохранятся. Нужен Android 8 или новее.</p></details>
-        <details class="reveal"><summary>Как запустить на Linux?<span class="ms">expand_more</span></summary><p><b>AppImage:</b> скачайте файл, откройте его свойства и включите «Разрешить запуск как программу» (или в терминале <code>chmod +x MessangeGo-*.AppImage</code>) — и запускайте двойным щелчком. Если система попросит FUSE, установите пакет <code>libfuse2</code>. <b>.deb</b> (Ubuntu, Debian, Mint): откройте файл в «Центре приложений» или выполните <code>sudo apt install ./MessangeGo-*.deb</code> — MessangeGo появится в меню приложений.</p></details>
+        <details class="reveal"><summary>Как запустить на Linux?<span class="ms">expand_more</span></summary><p><b>AppImage:</b> скачайте файл, откройте его свойства и включите «Разрешить запуск как программу» (или в терминале <code>chmod +x MessangeGo-*.AppImage</code>) — и запускайте двойным щелчком. Если система попросит FUSE, установите пакет <code>libfuse2</code>. <b>.deb</b> (Ubuntu, Debian, Mint): откройте файл в «Центре приложений» или выполните <code>sudo apt install ./MessangeGo-*.deb</code> — MessangeGo появится в меню приложений. <b>Flatpak</b>: откройте файл в «Центре приложений» (GNOME Software, Discover) или выполните <code>flatpak install MessangeGo-*.flatpak</code>, а запускайте из меню или командой <code>flatpak run com.messangego.app</code>. Если Flatpak ещё не установлен: <code>sudo apt install flatpak</code> (в Fedora, Mint и Steam Deck он уже есть). Нужна среда Freedesktop 24.08 из Flathub — система предложит её поставить сама.</p></details>
         <details class="reveal"><summary>Как установить на iPhone?<span class="ms">expand_more</span></summary><p>Пока приложения нет в App Store, его ставят файлом .ipa: скачайте его во вкладке «Скачать», установите на компьютер программу <b>Sideloadly</b>, подключите iPhone кабелем, перетащите .ipa в окно Sideloadly, войдите своим Apple ID и нажмите Start. На iPhone включите «Настройки → Конфиденциальность и безопасность → Режим разработчика», затем в «Основные → VPN и управление устройством» доверьте своему Apple ID. С бесплатным Apple ID приложение нужно переподписывать раз в 7 дней.</p></details>
         <details class="reveal"><summary>Когда будет версия для Android?<span class="ms">expand_more</span></summary><p>Она в планах. Аккаунты и переписки общие — войдёте тем же номером, и все чаты будут на месте.</p></details>
       </div>
@@ -425,7 +426,7 @@ MAIL_WEBHOOK_URL=https://script.google.com/…/exec MAIL_WEBHOOK_SECRET=…</cod
   </footer>
 
   <div class="toast" id="toast"></div>
-  <script src="config.js?v=17"></script>
-  <script src="app.js?v=17"></script>
+  <script src="config.js?v=18"></script>
+  <script src="app.js?v=18"></script>
 </body>
 </html>
