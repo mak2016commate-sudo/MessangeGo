@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   hub-ios:
-    runs-on: macos-latest
+    runs-on: macos-15-intel # Mac на Apple Silicon у GitHub часто перегружены
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
