@@ -5,14 +5,16 @@
   const $ = (id) => document.getElementById(id);
   const Cap = window.Capacitor;
   const platform = Cap?.getPlatform?.() || 'web';
-  const Hub = Cap?.Plugins?.Hub;
+  const Hub = Cap?.Plugins?.Hub || (Cap?.isNativePlatform?.() ? Cap?.registerPlugin?.('Hub') : null);
   const isAndroid = platform === 'android' && !!Hub;
   const isIOS = platform === 'ios';
+  const iosNative = isIOS && !!Hub;
 
   let rel = null;        // последний выпуск
   let info = null;       // что стоит на телефоне
   let busy = false;
   let readyApk = null;   // скачанный файл, ждёт разрешения на установку
+  let readyIpa = null;   // скачанный .ipa для приложения подписи
 
   const toast = (t) => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 3200); };
   const fmt = (b) => (b / 1048576).toFixed(1).replace('.', ',') + ' МБ';
@@ -21,7 +23,7 @@
     for (let i = 0; i < 3; i++) if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
     return 0;
   };
-  const openUrl = (url) => (isAndroid ? Hub.open({ url }) : window.open(url, '_blank'));
+  const openUrl = (url) => (Hub ? Hub.open({ url }) : window.open(url, '_blank'));
   const ring = (p) => { $('ring').style.strokeDashoffset = String(339.3 * (1 - Math.max(0, Math.min(1, p)))); };
   const spin = (on) => $('ring').closest('.ring-wrap').classList.toggle('spin', on);
 
@@ -79,11 +81,15 @@
     if (isIOS) {
       const f = asset(/\.ipa$/i);
       ring(1);
-      $('title').textContent = 'MessangeGo ' + rel.version;
-      $('status').textContent = 'Скачайте файл для iPhone и поставьте его через Sideloadly. Если MessangeGo уже стоит — откройте его кнопкой ниже.';
-      chips([['new_releases', 'Последняя ' + rel.version, true], ['phone_iphone', 'iPhone и iPad']].concat(f?.size ? [['download', fmt(f.size)]] : []));
-      setMain('download', 'Скачать для iPhone', !!f);
-      $('open').classList.remove('hidden');
+      const inst = !!info?.installed;
+      $('title').textContent = inst ? 'MessangeGo ' + rel.version : 'MessangeGo не установлен';
+      $('status').textContent = readyIpa?.name === f?.name
+        ? 'Файл скачан. Нажмите кнопку и выберите своё приложение для подписи.'
+        : 'Hub скачает MessangeGo и передаст его в ваше приложение для подписи — там нажмите «Подписать».';
+      chips((inst ? [['check_circle', 'Установлен', true]] : []).concat([['new_releases', 'Последняя ' + rel.version, true]], f?.size ? [['download', fmt(f.size)]] : []));
+      if (readyIpa?.name === f?.name) setMain('ios_share', 'Открыть в приложении подписи', true);
+      else setMain('download', inst ? 'Скачать и обновить' : 'Скачать и подписать', !!f);
+      $('open').classList.toggle('hidden', !inst);
       $('iosHow').classList.remove('hidden');
       return;
     }
@@ -115,7 +121,7 @@
     if (busy) return;
     if (!quiet) { spin(true); ring(0); $('title').textContent = 'Проверяю…'; $('status').textContent = 'Узнаю последнюю версию MessangeGo'; setMain('hourglass', 'Подождите', false); }
     try {
-      if (isAndroid) info = await Hub.info();
+      if (Hub) info = await Hub.info();
       rel = await getRelease();
       render();
     } catch (e) {
@@ -131,6 +137,25 @@
     const f = asset(/\.apk$/i);
     if (!f) return;
     if (readyApk?.name === f.name) return runInstaller();
+    const r = await fetchFile(f);
+    if (!r) return;
+    readyApk = { name: f.name, path: r.path };
+    await runInstaller();
+  }
+  async function installIOS() {
+    const f = asset(/\.ipa$/i);
+    if (!f) return;
+    if (readyIpa?.name !== f.name) {
+      const r = await fetchFile(f);
+      if (!r) return;
+      readyIpa = { name: f.name, path: r.path };
+    }
+    render();
+    try { await Hub.share({ path: readyIpa.path }); }
+    catch (e) { readyIpa = null; toast(e?.message || 'Не получилось открыть «Поделиться»'); render(); }
+  }
+  // скачивание внутри Hub с кольцом и полоской; null — если не вышло
+  async function fetchFile(f) {
     busy = true;
     $('main').disabled = true; $('cancel').classList.remove('hidden');
     $('bar').classList.remove('hidden'); $('barText').classList.remove('hidden');
@@ -147,14 +172,14 @@
     });
     try {
       const r = await Hub.download({ url: f.url, name: f.name });
-      readyApk = { name: f.name, path: r.path };
       ring(1); $('barFill').style.width = '100%';
       busy = false;
-      await runInstaller();
+      return r;
     } catch (e) {
       busy = false;
       toast(e?.message?.includes('отменена') ? 'Загрузка отменена' : 'Не получилось скачать: ' + (e?.message || 'ошибка'));
       render();
+      return null;
     } finally {
       busy = false;
       sub?.remove?.();
@@ -178,21 +203,23 @@
 
   $('main').addEventListener('click', () => {
     if (!rel) return refresh();
-    if (isIOS) { const f = asset(/\.ipa$/i); if (f) { openUrl(f.url); toast('Скачивается ' + f.name); } return; }
+    if (iosNative) return installIOS();
+    if (isIOS) { const f = asset(/\.ipa$/i); if (f) openUrl(f.url); return; }
     if (isAndroid) return installAndroid();
     const f = asset(/\.apk$/i); if (f) openUrl(f.url);
   });
   $('cancel').addEventListener('click', () => Hub?.cancel());
   $('open').addEventListener('click', async () => {
-    if (isIOS) { location.href = 'messangego://'; return; }
+    if (isIOS && !Hub) { location.href = 'messangego://'; return; }
     try { await Hub.launch(); } catch (e) { toast(e?.message || 'Не получилось открыть'); }
   });
-  $('refresh').addEventListener('click', () => { readyApk = null; refresh(); });
+  $('refresh').addEventListener('click', () => { readyApk = null; readyIpa = null; refresh(); });
   document.querySelectorAll('[data-url]').forEach((b) => b.addEventListener('click', () => openUrl(b.dataset.url)));
 
   // вернулись в Hub (после окна установки или настроек) — проверяем снова
   document.addEventListener('visibilitychange', async () => {
-    if (document.hidden || busy || !isAndroid) return;
+    if (document.hidden || busy || !Hub) return;
+    if (isIOS) { info = await Hub.info().catch(() => info); render(); return; }
     const before = info?.version;
     info = await Hub.info().catch(() => info);
     if (readyApk && info?.installed && info.version !== before && rel && cmp(info.version, rel.version) >= 0) {
@@ -202,7 +229,7 @@
     if (!readyApk) render();
   });
 
-  if (isAndroid) Hub.info().then((i) => { $('hubVer').textContent = 'MessangeGo Hub ' + i.hubVersion; }).catch(() => {});
+  if (Hub) Hub.info().then((i) => { $('hubVer').textContent = 'MessangeGo Hub ' + i.hubVersion; }).catch(() => {});
   else $('hubVer').textContent = 'MessangeGo Hub';
   refresh();
   setInterval(() => refresh(true), 30 * 60 * 1000);
