@@ -284,8 +284,15 @@
     setVersion(String(rel.tag_name || '').replace(/^v/, '') || rel.name);
     for (const f of assets) setFile(f.kind, f);
   });
+  // release.json записывает сборка сайта после каждого выпуска — без лимитов GitHub API
+  const fromReleaseJson = () => fetch('release.json?t=' + Date.now()).then((r) => (r.ok ? r.json() : Promise.reject())).then((rel) => {
+    if (!rel.files?.length) return Promise.reject();
+    $('#dlNote').hidden = true;
+    if (rel.version) setVersion(rel.version);
+    for (const f of rel.files) setFile(kindOf(f.name), f);
+  });
   const fallback = () => {
-    if (ghRepo) { fromGithub().catch(fallbackStatic); return; }
+    if (ghRepo) { fromReleaseJson().catch(() => fromGithub()).catch(fallbackStatic); return; }
     fallbackStatic();
   };
   const fallbackStatic = () => {
@@ -294,7 +301,7 @@
       for (const f of list.files || []) setFile(f.kind, { ...f, url: 'downloads/' + encodeURIComponent(f.name) });
       if (list.version) setVersion(list.version);
     }).catch(() => note(ghRepo
-      ? `Новая версия ещё собирается на GitHub — обычно это 10–15 минут. Все выпуски: <a href="https://github.com/${ghRepo}/releases" target="_blank" rel="noopener"><b>github.com/${ghRepo}/releases</b></a>.`
+      ? `Не получилось загрузить список файлов — скачайте нужный со страницы выпусков: <a href="https://github.com/${ghRepo}/releases" target="_blank" rel="noopener"><b>github.com/${ghRepo}/releases</b></a>.`
       : 'Установщик пока не выложен. Владельцу: опубликуйте проект на GitHub (инструкция в docs/HOSTING.md) — сайт сам возьмёт файлы из GitHub Releases.'));
   };
   const setVersion = (v) => { $$('[data-version], [data-version-v]').forEach((el) => { el.textContent = v; }); };

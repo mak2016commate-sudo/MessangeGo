@@ -7,6 +7,10 @@ on:
     branches: [main]
     paths: ["website/**", ".github/workflows/site.yml"]
   workflow_dispatch:
+  # после каждого выпуска сайт заново записывает список файлов
+  workflow_run:
+    workflows: ["Выпуск версии"]
+    types: [completed]
 
 permissions:
   contents: read
@@ -28,6 +32,16 @@ jobs:
       - uses: actions/configure-pages@v5
       # сайт узнаёт свой репозиторий — даже на своём домене кнопки «Скачать» берут файлы из Releases
       - run: echo "window.MG_GITHUB = '${{ github.repository }}';" > website/config.js
+      # список файлов последнего выпуска кладём рядом с сайтом: кнопкам «Скачать» не нужен
+      # api.github.com из браузера (там лимит 60 запросов в час на один интернет-адрес)
+      - name: Файлы последнего выпуска
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api repos/${{ github.repository }}/releases/latest \
+            --jq '{version: (.tag_name | ltrimstr("v")), files: [.assets[] | {name, size, url: .browser_download_url}]}' \
+            > website/release.json || echo '{}' > website/release.json
+          cat website/release.json
       - uses: actions/upload-pages-artifact@v3
         with:
           path: website
