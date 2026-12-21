@@ -1,5 +1,8 @@
 /* ───────────────────────── Material 3 — токены ───────────────────────── */
 :root {
+  /* фирменный чёрный курсор MessangeGo: стрелка и «рука» с белой обводкой — видны на любой теме */
+  --cur-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 28 28'%3E%3Cpath d='M6 3.5v18.2l4.6-4.4 3.1 6.9 3.2-1.4-3.1-6.8h6.5z' fill='%23111' stroke='%23fff' stroke-width='1.6' stroke-linejoin='round'/%3E%3C/svg%3E") 6 4, default;
+  --cur-hand: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28' viewBox='0 0 32 32'%3E%3Cpath d='M11.5 17.5V5a2.25 2.25 0 0 1 4.5 0v7.2c.4-.5 1-.7 1.6-.7 1.1 0 2 .8 2.2 1.8.4-.4 1-.6 1.6-.6 1.2 0 2.2.9 2.2 2.1.4-.3.9-.5 1.4-.5 1.2 0 2.2 1 2.2 2.2v4.7c0 4.4-3.1 7.8-7.6 7.8h-2.3c-2.5 0-4.4-1.2-5.8-3.3l-4-5.9a2.2 2.2 0 0 1 3.4-2.7z' fill='%23111' stroke='%23fff' stroke-width='1.7' stroke-linejoin='round'/%3E%3Cpath d='M16 12.4v4.6M19.8 13.3v3.9M23.6 14.6v3' stroke='%23fff' stroke-width='1.2' stroke-linecap='round' opacity='.55'/%3E%3C/svg%3E") 12 3, pointer;
   --mask-cookie: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpath d='M50 2c6 0 9 5 14 6s11-2 15 2 1 10 4 14 8 6 9 11-4 9-4 15 5 9 4 15-7 7-9 11-1 10-4 14-10 1-15 2-8 6-14 6-9-5-14-6-11 2-15-2-1-10-4-14-8-6-9-11 4-9 4-15-5-9-4-15 7-7 9-11 1-10 4-14 10-1 15-2 8-6 14-6z'/%3E%3C/svg%3E");
   --font: 'Roboto Flex Variable', 'Roboto Flex', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --font-emoji: 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
@@ -57,7 +60,7 @@ body {
   letter-spacing: 0.01em;
 }
 input, textarea, button, select { font: inherit; color: inherit; letter-spacing: inherit; }
-button { cursor: pointer; border: 0; background: none; padding: 0; }
+button { cursor: var(--cur-hand); border: 0; background: none; padding: 0; }
 a { color: var(--md-sys-color-primary); text-decoration: none; }
 a:hover { text-decoration: underline; }
 img { -webkit-user-drag: none; }
@@ -178,7 +181,7 @@ img { -webkit-user-drag: none; }
 .btn.text { color: var(--md-sys-color-primary); padding: 0 12px; }
 .btn.text.danger-text { color: var(--md-sys-color-error); }
 .btn.elevated { background: var(--md-sys-color-surface-container-low); color: var(--md-sys-color-primary); box-shadow: var(--elev-1); }
-.btn:disabled { background: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent); color: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent); box-shadow: none; cursor: default; border-color: transparent; }
+.btn:disabled { background: color-mix(in srgb, var(--md-sys-color-on-surface) 10%, transparent); color: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent); box-shadow: none; cursor: var(--cur-arrow); border-color: transparent; }
 .btn.text:disabled, .btn.outlined:disabled { background: transparent; }
 
 .icon-btn {
@@ -203,7 +206,7 @@ img { -webkit-user-drag: none; }
 .icon-btn.selected .icon { font-variation-settings: 'FILL' 1; }
 .icon-btn.danger { background: var(--md-sys-color-error-container); color: var(--md-sys-color-on-error-container); border-radius: var(--shape-m); }
 .icon-btn.danger .icon { font-variation-settings: 'FILL' 1; }
-.icon-btn:disabled { color: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent); cursor: default; }
+.icon-btn:disabled { color: color-mix(in srgb, var(--md-sys-color-on-surface) 38%, transparent); cursor: var(--cur-arrow); }
 
 .fab {
   display: inline-flex;
@@ -351,7 +354,7 @@ img { -webkit-user-drag: none; }
 .switch.on:active::after { left: 20px; width: 28px; height: 28px; }
 
 /* слайдер */
-input[type='range'].slider { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: transparent; cursor: pointer; }
+input[type='range'].slider { -webkit-appearance: none; appearance: none; width: 100%; height: 44px; background: transparent; cursor: var(--cur-hand); }
 input[type='range'].slider::-webkit-slider-runnable-track { height: 16px; border-radius: 8px; background: linear-gradient(to right, var(--md-sys-color-primary) 0 var(--p, 50%), var(--md-sys-color-secondary-container) var(--p, 50%)); }
 input[type='range'].slider::-webkit-slider-thumb { -webkit-appearance: none; width: 4px; height: 44px; margin-top: -14px; border-radius: 2px; background: var(--md-sys-color-primary); box-shadow: 0 0 0 6px var(--md-sys-color-surface-container-high); }
 

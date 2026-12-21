@@ -28,6 +28,9 @@ export function SettingsDialog({ onClose, section: initial }) {
   const phone = usePhone();
   const [section, setSection] = useState(initial || (phone ? null : 'account'));
   const s = useStore();
+  // настройки уже открыты, а кнопка просит другой раздел (например, плашка Plus в «Профиле») — переключаемся
+  const asked = useStore((st) => st.dialog?.props);
+  useEffect(() => { if (asked?.section) setSection(asked.section); }, [asked]);
   const cur = SECTIONS.find((x) => x[0] === section);
   return (
     <Dialog onClose={onClose} size="lg" className={'settings-dialog' + (phone ? (section ? ' ph-section' : ' ph-nav') : '')}>

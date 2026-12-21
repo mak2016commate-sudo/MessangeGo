@@ -205,7 +205,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || steps.ver.outputs.tag }}
-          name: MessangeGo ${{ github.ref_type == 'tag' && github.ref_name || steps.ver.outputs.tag }}
+          name: MessangeGo ${{ github.ref_type == 'tag' && github.ref_name || steps.ver.outputs.tag }} — официальный релиз
           body_path: RELEASE_NOTES.md
           make_latest: true
           overwrite_files: true
