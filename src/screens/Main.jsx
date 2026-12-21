@@ -8,6 +8,7 @@ import { DialogHost, PopoutHost, openProfile, statusMenuItems } from './Dialogs.
 import { formatDate, plural } from '../lib/format.jsx';
 import { roomParts, previewText, shortTime } from '../lib/rooms.js';
 import { countryByCode } from '../lib/countries.js';
+import { UserName, PlusFrame } from '../components/plus.jsx';
 import { usePhone, PhoneBack } from '../lib/phone.jsx';
 
 const EMPTY = [];
@@ -313,7 +314,7 @@ function ConversationRow({ dm }) {
       <Avatar user={u} size={52} presence={p} />
       <div className="grow conv-text">
         <div className="row conv-top">
-          <span className="conv-name ellipsis grow">{u?.displayName || 'Пользователь'}</span>
+          <UserName user={u} className="conv-name grow" badgeSize={15} />
           <span className="conv-time">{shortTime(preview?.createdAt)}</span>
         </div>
         <div className="row conv-bottom">
@@ -615,7 +616,7 @@ function VoiceStage({ channel, guild }) {
           return (
             <button key={m.userId} className={'air-person' + (talk ? ' talking' : '')} onClick={(e) => openProfile(m.userId, e.currentTarget.getBoundingClientRect())}>
               <div className="air-halo" />
-              <div className="air-shape"><Avatar user={u} size={120} /></div>
+              <div className="air-shape"><Avatar user={u} size={120} deco={false} /></div>
               <div className="air-name">
                 <span className="title-s ellipsis">{u?.displayName}</span>
                 {m.muted && !m.deafened && <Icon name="mic_off" size={16} />}
@@ -706,7 +707,7 @@ function MembersPanel({ guild }) {
                   >
                     <Avatar user={u} size={40} presence={p} />
                     <div className="grow" style={{ minWidth: 0 }}>
-                      <div className="body-l ellipsis member-name">{u?.displayName}</div>
+                      <UserName user={u} className="body-l member-name" badgeSize={15} />
                       <div className="body-s muted ellipsis">{u?.customStatus || PRESENCE_LABEL[p]}</div>
                     </div>
                     {m.role !== 'member' && <span className={'role-chip role-' + m.role}><Icon name={m.role === 'owner' ? 'star' : 'shield'} filled size={14} />{m.role === 'owner' ? 'Автор' : 'Модер'}</span>}
@@ -859,9 +860,9 @@ function ContactCard({ userId, compact }) {
     <div className={'contact-card' + (compact ? ' compact' : '')} style={{ '--bc': u.bannerColor || 'var(--md-sys-color-primary)' }}>
       <div className="cc-hero">
         <div className="cc-glow" />
-        <div className="cc-avatar shape-cookie"><Avatar user={u} size={compact ? 104 : 148} className="shape-cookie" /></div>
+        <div className="plus-host"><div className="cc-avatar shape-cookie"><Avatar user={u} size={compact ? 104 : 148} className="shape-cookie" /></div><PlusFrame user={u} size={compact ? 120 : 168} /></div>
         <span className={`cc-presence presence ${p}`} />
-        <div className={(compact ? 'headline-s' : 'display-s') + ' selectable cc-name'}>{u.displayName}</div>
+        <div className={(compact ? 'headline-s' : 'display-s') + ' selectable cc-name'}><UserName user={u} badgeSize={compact ? 22 : 28} /></div>
         <div className="row body-m muted" style={{ gap: 6, justifyContent: 'center' }}>
           <span className="selectable">@{u.username}</span>
           {country && <><span>·</span><Flag code={country.code} /></>}

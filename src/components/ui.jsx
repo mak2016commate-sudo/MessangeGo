@@ -248,7 +248,10 @@ export function Popover({ anchor, onClose, children, placement = 'right', classN
 }
 
 /* ───────── Аватары ───────── */
-export function Avatar({ user, size = 40, presence, speaking, className = '', onClick, ring }) {
+export function Avatar({ user, size = 40, presence, speaking, className = '', onClick, ring, deco }) {
+  // MessangeGo Plus: вокруг аватарки ездит сияющее кольцо (у больших аватарок рамку рисует PlusFrame)
+  const frame = user?.plus?.frame;
+  const showRing = frame && frame !== 'none' && (deco ?? (size >= 28 && !className.includes('shape-cookie')));
   const dark = document.documentElement.dataset.theme === 'dark';
   const name = user?.displayName || user?.username || '?';
   const { bg, fg } = tonePair(colorFromString(user?.id || name), dark);
@@ -259,6 +262,7 @@ export function Avatar({ user, size = 40, presence, speaking, className = '', on
       {src
         ? <img className="av-img" src={src} alt="" draggable={false} />
         : <div className="av-img" style={{ background: bg, color: fg }}>{initials}</div>}
+      {showRing && <span className="plus-ring" aria-hidden="true" />}
       {presence && <span className={`presence ${presence}`} />}
     </div>
   );

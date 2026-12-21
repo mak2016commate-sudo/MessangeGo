@@ -24,3 +24,7 @@ services:
         sync: false
       - key: TURN_CREDENTIAL
         sync: false
+      - key: YOOKASSA_SHOP_ID
+        sync: false
+      - key: YOOKASSA_SECRET_KEY
+        sync: false

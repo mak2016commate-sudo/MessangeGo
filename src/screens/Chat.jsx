@@ -7,6 +7,7 @@ import { Avatar, Button, Icon, IconButton, Popover, Tip, useMenu, PRESENCE_LABEL
 import { renderMarkdown, formatTime, formatStamp, formatFull, formatDay, sameDay, formatSize, isEmojiOnly, plural } from '../lib/format.jsx';
 import { EMOJI_CATEGORIES, QUICK_REACTIONS, getRecent, pushRecent } from '../lib/emoji.js';
 import { openProfile } from './Dialogs.jsx';
+import { UserName } from '../components/plus.jsx';
 import { RoomIcon } from './Main.jsx';
 import { roomParts } from '../lib/rooms.js';
 import { accentFor } from '../lib/theme.js';
@@ -119,7 +120,7 @@ function DmCallBar({ channel }) {
   return (
     <div className="call-card">
       <div className="cc-people">
-        {members.map((m) => <div key={m.userId} className={'cc-person shape-cookie' + (speaking[m.userId] && !m.muted ? ' talking' : '')}><Avatar user={users[m.userId]} size={50} className="shape-cookie" /></div>)}
+        {members.map((m) => <div key={m.userId} className={'cc-person shape-cookie' + (speaking[m.userId] && !m.muted ? ' talking' : '')}><Avatar user={users[m.userId]} size={50} className="shape-cookie" deco={false} /></div>)}
       </div>
       <div className="grow">
         <div className="title-m">{inCall ? (members.length > 1 ? 'Идёт звонок' : 'Вызываем собеседника…') : `${users[members[0].userId]?.displayName} звонит`}</div>
@@ -243,8 +244,8 @@ function ChannelWelcome({ channel, guild, recipient }) {
   if (recipient) {
     return (
       <div className="welcome">
-        <div className="welcome-art shape-cookie has-avatar"><Avatar user={recipient} size={120} /></div>
-        <div className="headline-s">{recipient.displayName}</div>
+        <div className="welcome-art shape-cookie has-avatar"><Avatar user={recipient} size={120} deco={false} /></div>
+        <div className="headline-s"><UserName user={recipient} badgeSize={20} /></div>
         <div className="body-m muted">@{recipient.username}</div>
         <div className="welcome-note body-m">Это начало вашей переписки. Скажите «привет» 👋</div>
       </div>
@@ -327,7 +328,7 @@ const Message = memo(function Message({ msg, first, last, guild, composerRef }) 
       <div className="msg-col">
         {showName && (
           <div className="msg-name" style={{ color: accentFor(msg.authorId, dark) }} onClick={(e) => openProfile(msg.authorId, e.currentTarget.getBoundingClientRect())}>
-            {author?.displayName || 'Удалённый пользователь'}
+            <UserName user={author} fallback="Удалённый пользователь" badgeSize={14} />
             {member?.role === 'owner' && <span className="name-tag">автор</span>}
             {member?.role === 'admin' && <span className="name-tag">модер</span>}
           </div>

@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { createSmsProvider } from './sms.js';
 import { createTgBot } from './tgbot.js';
 import { createIceProvider } from './ice.js';
+import { createPlus } from './plus.js';
 import { createMailer } from './mail.js';
 import { createConfigStore } from './config.js';
 
@@ -22,7 +23,7 @@ const EMAIL_CODE_TTL = 10 * 60 * 1000;
 const maskEmail = (e) => { const [n, d] = String(e).split('@'); return (n.length <= 2 ? n[0] + '•' : n.slice(0, 2) + '•'.repeat(Math.min(6, n.length - 2))) + '@' + d; };
 
 export const APP_ID = 'MessangeGo';
-export const SERVER_VERSION = '1.2.0';
+export const SERVER_VERSION = '1.3.0';
 
 const CODE_TTL = 5 * 60 * 1000;
 const RESEND_AFTER = 30 * 1000;
@@ -36,6 +37,9 @@ const now = () => Date.now();
 
 class UserError extends Error {}
 const fail = (msg) => { throw new UserError(msg); };
+const PLUS_FRAMES = ['wings', 'halo', 'none'];
+const PLUS_GLOWS = ['aurora', 'sunset', 'neon', 'gold', 'none'];
+const isAnimated = (url) => typeof url === 'string' && /\.(gif|apng)$/i.test(url);
 const clean = (s, max) => String(s ?? '').trim().slice(0, max);
 
 export function getLanAddresses() {
@@ -60,12 +64,24 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
   const mailer = createMailer(() => cfgStore.get().mail, log);
 
   // ───────────────────────── serializers ─────────────────────────
+  const plusOf = (u) => {
+    if (!u.plus_until || u.plus_until < now()) return null;
+    let st = {};
+    try { st = JSON.parse(u.plus_style || '{}') || {}; } catch { /* */ }
+    return {
+      since: u.plus_since, until: u.plus_until,
+      frame: PLUS_FRAMES.includes(st.frame) ? st.frame : 'wings',
+      glow: PLUS_GLOWS.includes(st.glow) ? st.glow : 'aurora',
+    };
+  };
   const publicUser = (u) => u && ({
     id: u.id,
     username: u.username,
     displayName: u.display_name,
-    avatar: u.avatar,
+    avatar: isAnimated(u.avatar) && !plusOf(u) ? null : u.avatar, // GIF-аватарка живёт только с Plus
     bannerColor: u.banner_color,
+    banner: u.banner && plusOf(u) ? u.banner : null,
+    plus: plusOf(u),
     bio: u.bio,
     customStatus: u.custom_status,
     country: u.country,
@@ -197,11 +213,22 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     }
   };
 
-  app.get('/api/health', (req, res) => res.json({ app: APP_ID, version: SERVER_VERSION, smsMode: phoneMode(), mailMode: mailer.mode, storage: cloud ? 'cloud' : 'local', voiceRelay: ice.mode }));
+  app.get('/api/health', (req, res) => res.json({ app: APP_ID, version: SERVER_VERSION, smsMode: phoneMode(), mailMode: mailer.mode, storage: cloud ? 'cloud' : 'local', voiceRelay: ice.mode, plus: plus.mode }));
 
   // На публичном сервере (Render или задан PUBLIC_URL) тестовый режим запрещён:
   // показ кода прямо в приложении позволил бы войти в чужой аккаунт. Разрешить можно ALLOW_DEV_CODES=1.
   const publicServer = !!(process.env.RENDER || process.env.PUBLIC_URL) && process.env.ALLOW_DEV_CODES !== '1';
+
+  // ── MessangeGo Plus: подписка и оплата (server/plus.js) ──
+  const plus = createPlus({
+    q, app, log, publicServer, authUser, getUser,
+    publicUrl: process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL,
+    onChange: (userId) => {
+      const u = getUser(userId);
+      broadcastToRelated(userId, 'user:update', publicUser(u));
+      io.to('u:' + userId).emit('me:update', privateUser(u));
+    },
+  });
 
   // ── коды и билеты входа без хранения ──
   // Код вычисляется из «назначения» (номер, почта), минуты и секрета сервера (HMAC) и так же проверяется.
@@ -588,6 +615,24 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
         if (q('SELECT 1 FROM users WHERE username = ? AND id != ?').get(username, uid)) fail('Это имя пользователя уже занято');
       }
       const status = ['online', 'idle', 'dnd', 'invisible'].includes(p.status) ? p.status : u.status;
+      const plus = !!plusOf(u);
+      const fileOk = (v) => v === null || (typeof v === 'string' && v.startsWith('/uploads/') && v.length < 80);
+      if (p.avatar !== undefined && p.avatar !== u.avatar) {
+        if (!fileOk(p.avatar)) fail('Неверный файл аватара');
+        if (isAnimated(p.avatar) && !plus) fail('Анимированные аватарки доступны с MessangeGo Plus');
+      }
+      if (p.banner !== undefined && p.banner !== u.banner) {
+        if (!fileOk(p.banner)) fail('Неверный файл баннера');
+        if (p.banner && !plus) fail('Свой баннер доступен с MessangeGo Plus');
+        q('UPDATE users SET banner = ? WHERE id = ?').run(p.banner, uid);
+      }
+      if (p.plusStyle && typeof p.plusStyle === 'object') {
+        if (!plus) fail('Оформление профиля доступно с MessangeGo Plus');
+        let st = {}; try { st = JSON.parse(u.plus_style || '{}') || {}; } catch { /* */ }
+        if (PLUS_FRAMES.includes(p.plusStyle.frame)) st.frame = p.plusStyle.frame;
+        if (PLUS_GLOWS.includes(p.plusStyle.glow)) st.glow = p.plusStyle.glow;
+        q('UPDATE users SET plus_style = ? WHERE id = ?').run(JSON.stringify(st), uid);
+      }
       q(`UPDATE users SET display_name = ?, username = ?, avatar = ?, banner_color = ?, bio = ?, custom_status = ?, status = ? WHERE id = ?`).run(
         displayName, username,
         p.avatar !== undefined ? p.avatar : u.avatar,

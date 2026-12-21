@@ -9,8 +9,11 @@ import { formatDate } from '../lib/format.jsx';
 import { leaveVoice } from '../lib/voice.js';
 import { OtpInput } from './Auth.jsx';
 import { usePhone } from '../lib/phone.jsx';
+import { PlusSection, PlusProfileTeaser } from './Plus.jsx';
+import { UserName, PlusFrame, bannerStyle } from '../components/plus.jsx';
 
 const SECTIONS = [
+  ['plus', 'diamond', 'MessangeGo Plus', 'Подписка, крылья, баннер', 'c-plus'],
   ['account', 'person', 'Аккаунт', 'Телефон, сеансы', 'c1'],
   ['profile', 'badge', 'Профиль', 'Имя, фото, защита', 'c2'],
   ['appearance', 'palette', 'Оформление', 'Цвета, тема, размер', 'c3'],
@@ -30,7 +33,7 @@ export function SettingsDialog({ onClose, section: initial }) {
       {phone && !section && <div className="ph-settings-top"><IconButton icon="arrow_back" tip="Назад" onClick={onClose} /></div>}
       <div className="settings-layout">
         <nav className="settings-nav">
-          <button className="sn-head state" onClick={() => setSection('profile')}><Avatar user={s.me} size={48} /><div className="grow" style={{ minWidth: 0 }}><div className="title-m ellipsis">{s.me.displayName}</div><div className="body-s muted ellipsis">@{s.me.username}</div></div><Icon name="chevron_right" /></button>
+          <button className="sn-head state" onClick={() => setSection('profile')}><Avatar user={s.me} size={48} /><div className="grow" style={{ minWidth: 0 }}><div className="title-m ellipsis"><UserName user={s.me} badgeSize={16} /></div><div className="body-s muted ellipsis">@{s.me.username}</div></div><Icon name="chevron_right" /></button>
           <div className="sn-title display-s">Настройки</div>
           {SECTIONS.map(([id, ic, label, desc, c]) => (
             <button key={id} className={'set-item state' + (section === id ? ' selected' : '')} onClick={() => setSection(id)}>
@@ -44,6 +47,7 @@ export function SettingsDialog({ onClose, section: initial }) {
         <div className="settings-content">
           {cur && <div className="row sc-head">{phone && <IconButton icon="arrow_back" tip="Назад" onClick={() => setSection(null)} />}<div className="headline-m grow">{cur[2]}</div>{!phone && <IconButton icon="close" tip="Закрыть (Esc)" onClick={onClose} />}</div>}
           <div className="sc-body" key={section}>
+            {section === 'plus' && <PlusSection />}
             {section === 'account' && <AccountSection go={setSection} />}
             {section === 'profile' && <ProfileSection />}
             {section === 'appearance' && <AppearanceSection />}
@@ -75,10 +79,10 @@ function AccountSection({ go }) {
   return (
     <div className="col" style={{ gap: 16 }}>
       <div className="account-card">
-        <div className="ac-banner" style={{ background: me.bannerColor || 'var(--md-sys-color-primary)' }} />
+        <div className={'ac-banner' + (me.banner ? ' has-img' : '')} style={me.banner ? bannerStyle(me, null, fileUrl) : { background: me.bannerColor || 'var(--md-sys-color-primary)' }} />
         <div className="ac-main">
-          <div className="ac-avatar shape-cookie"><Avatar user={me} size={86} className="shape-cookie" /></div>
-          <div className="grow"><div className="headline-s">{me.displayName}</div><div className="body-m muted">@{me.username}</div></div>
+          <div className="plus-host ac-host"><div className="ac-avatar shape-cookie"><Avatar user={me} size={86} className="shape-cookie" /></div><PlusFrame user={me} size={100} wings={false} /></div>
+          <div className="grow"><div className="headline-s"><UserName user={me} badgeSize={22} /></div><div className="body-m muted">@{me.username}</div></div>
           <Button variant="tonal" icon="edit" onClick={() => go('profile')}>Редактировать профиль</Button>
         </div>
         <div className="ac-fields">
@@ -144,14 +148,15 @@ function ProfileSection() {
           ))}
           <label className="color-dot custom" title="Свой цвет"><Icon name="colorize" size={18} /><input type="color" value={banner} onChange={(e) => setBanner(e.target.value)} /></label>
         </div>
+        <PlusProfileTeaser />
       </div>
       <div className="profile-preview">
         <div className="label-l muted">Предпросмотр</div>
         <div className="profile-card">
-          <div className="pc-banner" style={{ background: `linear-gradient(135deg, ${banner}, color-mix(in srgb, ${banner} 55%, var(--md-sys-color-tertiary)))` }} />
-          <div className="pc-avatar-wrap"><div className="pc-avatar shape-cookie"><Avatar user={{ ...me, avatar, displayName }} size={92} className="shape-cookie" /></div></div>
+          <div className={'pc-banner' + (me.banner ? ' has-img' : '')} style={bannerStyle(me, banner, fileUrl)} />
+          <div className="pc-avatar-wrap"><div className="pc-avatar shape-cookie"><Avatar user={{ ...me, avatar, displayName }} size={92} className="shape-cookie" /></div><PlusFrame user={me} size={112} /></div>
           <div className="pc-body">
-            <div className="headline-s">{displayName || ' '}</div>
+            <div className="headline-s"><UserName user={{ ...me, displayName: displayName || ' ' }} badgeSize={22} /></div>
             <div className="body-m muted">@{username}</div>
             {me.customStatus && <div className="pc-status body-m">{me.customStatus}</div>}
             {bio && <div className="pc-section"><div className="label-l muted">О себе</div><div className="body-m pc-bio">{bio}</div></div>}

@@ -167,6 +167,10 @@ export function openDb(dataDir, { onWrite } = {}) {
   if (!tgCols.has('last_msg_id')) db.exec('ALTER TABLE tg_links ADD COLUMN last_msg_id INTEGER');
   if (!userCols.has('email')) db.exec('ALTER TABLE users ADD COLUMN email TEXT');
   if (!userCols.has('twofa')) db.exec('ALTER TABLE users ADD COLUMN twofa INTEGER DEFAULT 0');
+  // MessangeGo Plus: срок подписки, свой баннер (картинка или GIF), стиль профиля (рамка, свечение ника)
+  for (const [c, t] of [['plus_until', 'INTEGER'], ['plus_since', 'INTEGER'], ['banner', 'TEXT'], ['plus_style', 'TEXT']]) {
+    if (!userCols.has(c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} ${t}`);
+  }
 
   const cache = new Map();
   /** Prepared statement cache: q(sql).get/all/run */

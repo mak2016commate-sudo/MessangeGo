@@ -11,6 +11,7 @@ import { usePhone } from '../lib/phone.jsx';
 const ROOM_EMOJI = ['💬', '📢', '😂', '🎮', '📸', '🎵', '📚', '💡', '🍕', '⚽', '🎬', '🛠️'];
 const VOICE_EMOJI = ['🎙️', '🎧', '🛋️', '🎉', '🎮', '🎓', '☕', '🌙'];
 import { countryByCode } from '../lib/countries.js';
+import { UserName, PlusFrame, bannerStyle } from '../components/plus.jsx';
 
 const GUILD_COLORS = ['#6750A4', '#0B57D0', '#00687A', '#146C2E', '#8C4A00', '#B3261E', '#984061', '#5B5D72'];
 
@@ -129,17 +130,18 @@ function ProfileCard({ userId, onClose, full }) {
 
   return (
     <div className={'profile-card' + (full ? ' full' : '')}>
-      <div className="pc-banner" style={{ background: `linear-gradient(135deg, ${u.bannerColor || 'var(--md-sys-color-primary)'}, color-mix(in srgb, ${u.bannerColor || 'var(--md-sys-color-primary)'} 55%, var(--md-sys-color-tertiary)))` }}>
+      <div className={'pc-banner' + (u.banner ? ' has-img' : '')} style={bannerStyle(u, null, fileUrl)}>
         {!isMe && (
           <IconButton icon="more_vert" size="sm" className="pc-more" onClick={(e) => memberMenu(e, guild, userId)} />
         )}
       </div>
       <div className="pc-avatar-wrap">
         <div className="pc-avatar shape-cookie"><Avatar user={u} size={92} className="shape-cookie" /></div>
+        <PlusFrame user={u} size={112} />
         <span className={`pc-presence presence ${p}`} title={PRESENCE_LABEL[p]} />
       </div>
       <div className="pc-body">
-        <div className="headline-s selectable">{u.displayName}</div>
+        <div className="headline-s selectable"><UserName user={u} badgeSize={22} /></div>
         <div className="row body-m muted" style={{ gap: 6 }}>
           <span className="selectable">@{u.username}</span>
           {country && <><span>·</span><Flag code={country.code} /></>}
