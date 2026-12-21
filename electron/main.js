@@ -90,6 +90,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       spellcheck: true,
+      autoplayPolicy: 'no-user-gesture-required', // мелодия входящего звонка звучит сразу
     },
   });
   win.once('ready-to-show', () => win.show());

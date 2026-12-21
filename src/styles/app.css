@@ -1389,3 +1389,7 @@ kbd { font-family: var(--font-mono); font-size: 0.75rem; padding: 2px 8px; borde
 .pr-title { display: flex; align-items: center; gap: 8px; padding: 6px 12px; }
 .people-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 20px; cursor: pointer; }
 .people-row:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent); }
+
+/* код оплаты Plus (DonationAlerts) */
+.plus-code { all: unset; cursor: pointer; font: 700 15px/1 ui-monospace, Consolas, monospace; letter-spacing: 2px; padding: 5px 10px; border-radius: 10px; background: color-mix(in srgb, var(--md-sys-color-primary) 18%, transparent); color: var(--md-sys-color-primary); }
+.plus-code:hover { background: color-mix(in srgb, var(--md-sys-color-primary) 28%, transparent); }

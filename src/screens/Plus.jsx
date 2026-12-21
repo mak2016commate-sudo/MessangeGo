@@ -66,7 +66,7 @@ export function PlusSection() {
   };
 
   const active = !!me.plus;
-  const off = info?.mode === 'off';
+  const off = info?.mode === 'off' || info?.ready === false;
   return (
     <div className="col plus-section" style={{ gap: 22 }}>
       <div className={'plus-hero' + (active ? ' active' : '')}>
@@ -83,7 +83,9 @@ export function PlusSection() {
           {waiting ? (
             <div className="ph-wait">
               <Spinner small />
-              <span className="body-m grow">Ждём оплату на открывшейся странице…</span>
+              <span className="body-m grow">{waiting.code
+                ? <>Ваш код <button className="plus-code" title="Скопировать" onClick={() => { navigator.clipboard?.writeText(waiting.code); s.snack('Код скопирован', { icon: 'check' }); }}>{waiting.code}</button> — впишите его в сообщение к оплате</>
+                : 'Ждём оплату на открывшейся странице…'}</span>
               <Button variant="text" onClick={() => window.open(waiting.url, '_blank')}>Открыть снова</Button>
               <Button variant="tonal" loading={checking} onClick={() => check(true)}>Я оплатил</Button>
             </div>
@@ -114,8 +116,8 @@ export function PlusSection() {
         <Icon name="lock" size={16} />
         <span>
           {info?.mode?.startsWith('yookassa')
-            ? 'Оплата только в рублях через ЮKassa — на её странице можно выбрать банковскую карту, СБП, SberPay или ЮMoney. Данные карты вводятся на защищённой странице ЮKassa и не попадают в MessangeGo.'
-            : 'Оплата только в рублях через ЮMoney — банковской картой или кошельком ЮMoney. Данные карты вводятся на защищённой странице ЮMoney и не попадают в MessangeGo.'}
+            ? 'Оплата только в рублях через ЮKassa — банковской картой, через СБП или SberPay. Данные карты вводятся на защищённой странице ЮKassa и не попадают в MessangeGo.'
+            : 'Оплата только в рублях через DonationAlerts — банковской картой или через СБП. Вы получите код: впишите его в сообщение к оплате. Данные карты вводятся на защищённой странице DonationAlerts и не попадают в MessangeGo.'}
           {' '}Подписка включается сама сразу после оплаты и не продлевается без вас. Купить можно и на сайте — по вашему @нику.
           {off && <b> Оплата на этом сервере пока не подключена.</b>}
           {info?.mode === 'demo' && <b> Это тестовый сервер: настоящие деньги не списываются.</b>}

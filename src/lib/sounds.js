@@ -1,5 +1,6 @@
 let ctx = null;
 const ac = () => (ctx ||= new (window.AudioContext || window.webkitAudioContext)());
+export const audioCtx = ac;
 
 function tone(freqs, { duration = 0.12, gap = 0.07, type = 'sine', volume = 0.12 } = {}) {
   try {

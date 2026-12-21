@@ -11,6 +11,7 @@ import { OtpInput } from './Auth.jsx';
 import { usePhone } from '../lib/phone.jsx';
 import { PlusSection, PlusProfileTeaser } from './Plus.jsx';
 import { UserName, PlusFrame, bannerStyle } from '../components/plus.jsx';
+import { previewRing } from '../lib/ringer.js';
 
 const SECTIONS = [
   ['plus', 'diamond', 'MessangeGo Plus', 'Подписка, крылья, баннер', 'c-plus'],
@@ -514,6 +515,10 @@ function NotificationsSection() {
       </Row>
       <Row icon="volume_up" title="Звуки" text="Новые сообщения, подключение к голосу, микрофон">
         <Switch checked={st.sounds} onChange={(v) => s.updateSettings({ sounds: v })} />
+      </Row>
+      <Row icon="ring_volume" title="Звук звонка" text="Мелодия, когда вам звонят, и гудки, пока вы ждёте ответа">
+        <Button variant="text" icon="play_arrow" onClick={() => previewRing('ring')}>Послушать</Button>
+        <Switch checked={st.ringtone !== false} onChange={(v) => s.updateSettings({ ringtone: v })} />
       </Row>
       <Row icon="keyboard_return" title="Отправка по Enter" text={st.enterToSend ? 'Enter — отправить, Shift+Enter — новая строка' : 'Ctrl+Enter — отправить, Enter — новая строка'}>
         <Switch checked={st.enterToSend} onChange={(v) => s.updateSettings({ enterToSend: v })} />

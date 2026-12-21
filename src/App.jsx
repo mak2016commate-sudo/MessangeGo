@@ -6,6 +6,7 @@ import { fileUrl } from './lib/api.js';
 import { ServerSetup, AuthFlow, Splash, BootError } from './screens/Auth.jsx';
 import { MainApp } from './screens/Main.jsx';
 import { MenuHost, Snackbars } from './components/ui.jsx';
+import { initRinger } from './lib/ringer.js';
 
 function useTheme() {
   const settings = useStore((s) => s.settings);
@@ -72,6 +73,7 @@ export default function App() {
   }, [connect, setPhase, setServer]);
 
   useEffect(() => { boot(); }, [boot]);
+  useEffect(() => { initRinger(); }, []);
 
   // Запрос разрешения на уведомления
   useEffect(() => {

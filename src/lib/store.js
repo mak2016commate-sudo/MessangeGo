@@ -6,7 +6,7 @@ import { playSound } from './sounds.js';
 const SETTINGS_KEY = 'mg.settings';
 const defaultSettings = {
   seed: '#6750A4', mode: 'system', variant: 'tonal', fromAvatar: false,
-  notifications: true, sounds: true, compact: false, fontScale: 1, enterToSend: true,
+  notifications: true, sounds: true, ringtone: true, compact: false, fontScale: 1, enterToSend: true,
   micId: '', speakerId: '', noiseSuppression: true,
 };
 function loadSettings() {

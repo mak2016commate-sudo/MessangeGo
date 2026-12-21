@@ -383,7 +383,7 @@
         const av = $('#plusAv'); av.textContent = ''; av.style.backgroundImage = '';
         if (u.avatar) av.style.backgroundImage = 'url("' + API + u.avatar + '")'; else av.textContent = [...u.displayName.trim()][0]?.toUpperCase() || '?';
         $('#plusUser').hidden = false;
-        if (u.mode === 'off') { $('#plusPay').disabled = true; msg('Оплата скоро заработает — загляните чуть позже', true); }
+        if (u.mode === 'off' || u.ready === false) { $('#plusPay').disabled = true; msg('Оплата скоро заработает — загляните чуть позже', true); }
         else $('#plusPay').disabled = false;
       } catch (er) { msg(er.message, true); } finally { busy(btn, false); }
     };
