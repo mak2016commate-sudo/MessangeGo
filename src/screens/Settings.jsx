@@ -671,7 +671,7 @@ function ServerSection() {
         </>
       )}
       <Row icon="swap_horiz" title="Сменить сервер" text="Выйти и подключиться к другому серверу">
-        <Button variant="outlined" onClick={() => s.openDialog('confirm', { title: 'Сменить сервер?', text: 'Вы выйдете из аккаунта на этом сервере. Данные на нём сохранятся.', confirm: 'Сменить', icon: 'swap_horiz', onConfirm: async () => { await leaveVoice(); await s.logout(); config.clear(); location.reload(); } })}>Сменить</Button>
+        <Button variant="outlined" onClick={() => s.openDialog('confirm', { title: 'Сменить сервер?', text: 'Вы выйдете из аккаунта на этом сервере. Данные на нём сохранятся.', confirm: 'Сменить', icon: 'swap_horiz', onConfirm: async () => { await leaveVoice(); await s.logout(); config.clear(); localStorage.setItem('mg-server-manual', '1'); location.reload(); } })}>Сменить</Button>
       </Row>
     </div>
   );

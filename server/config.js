@@ -7,10 +7,10 @@ import path from 'node:path';
 
 const DEFAULTS = {
   sms: { provider: 'dev', smsruKey: '', smscLogin: '', smscPassword: '', twilioSid: '', twilioToken: '', twilioFrom: '', telegramToken: '', sender: '' },
-  mail: { host: '', port: 465, secure: true, user: '', pass: '', from: '' },
+  mail: { host: '', port: 465, secure: true, user: '', pass: '', from: '', webhook: '', webhookSecret: '' },
 };
 
-const SECRET_FIELDS = { sms: ['smsruKey', 'smscPassword', 'twilioToken', 'telegramToken'], mail: ['pass'] };
+const SECRET_FIELDS = { sms: ['smsruKey', 'smscPassword', 'twilioToken', 'telegramToken'], mail: ['pass', 'webhookSecret'] };
 
 function fromEnv(env) {
   const sms = {};
@@ -28,6 +28,9 @@ function fromEnv(env) {
   if (env.SMTP_USER) mail.user = env.SMTP_USER;
   if (env.SMTP_PASS) mail.pass = env.SMTP_PASS;
   if (env.SMTP_FROM) mail.from = env.SMTP_FROM;
+  // Отправка через свой Gmail (скрипт Google Apps Script, см. docs/GMAIL.md) — без SMTP-портов и телефона
+  if (env.MAIL_WEBHOOK_URL) mail.webhook = env.MAIL_WEBHOOK_URL.trim();
+  if (env.MAIL_WEBHOOK_SECRET) mail.webhookSecret = env.MAIL_WEBHOOK_SECRET.trim();
   return { sms, mail };
 }
 

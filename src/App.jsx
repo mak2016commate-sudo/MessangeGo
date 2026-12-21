@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useStore } from './lib/store.js';
-import { config, setBaseUrl, checkServer } from './lib/api.js';
+import { config, setBaseUrl, checkServer, CLOUD_URL, isCloud, serverChoice } from './lib/api.js';
 import { applyTheme, seedFromImage } from './lib/theme.js';
 import { fileUrl } from './lib/api.js';
 import { ServerSetup, AuthFlow, Splash, BootError } from './screens/Auth.jsx';
@@ -41,7 +41,8 @@ export default function App() {
   const boot = useCallback(async () => {
     setBootError(null);
     // В мобильной сборке адрес сервера можно «зашить» (VITE_SERVER_URL) — тогда выбор сервера не нужен
-    const builtIn = !window.desktop && import.meta.env.VITE_SERVER_URL ? { mode: 'remote', url: import.meta.env.VITE_SERVER_URL } : null;
+    // По умолчанию все подключаются к общему облачному серверу — без IP и настроек
+    const builtIn = serverChoice.manual ? null : { mode: 'remote', url: CLOUD_URL };
     const cfg = config.get() || builtIn;
     if (!cfg) { setPhase('setup'); return; }
     setPhase('boot');
@@ -55,6 +56,7 @@ export default function App() {
         setServer({ url, hosted: true, addresses: res.addresses, smsMode: res.smsMode });
       } else {
         setBaseUrl(cfg.url);
+        if (isCloud(cfg.url)) setPhase('waking');
         const health = await checkServer(cfg.url).catch(() => { throw new Error(`Сервер ${cfg.url} недоступен`); });
         setServer({ url: cfg.url, hosted: false, smsMode: health.smsMode });
       }
@@ -76,7 +78,7 @@ export default function App() {
   else if (phase === 'setup') content = <ServerSetup onDone={boot} />;
   else if (phase === 'auth') content = <AuthFlow onChangeServer={() => setPhase('setup')} />;
   else if (phase === 'app') content = <MainApp />;
-  else content = <Splash text={phase === 'loading' ? 'Подключение…' : 'Запуск…'} />;
+  else content = <Splash text={phase === 'loading' ? 'Подключение…' : phase === 'waking' ? 'Подключаемся к облаку… Если сервер спал, это займёт до минуты' : 'Запуск…'} />;
 
   return (
     <>

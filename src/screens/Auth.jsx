@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, Dialog, Flag, Icon, IconButton, TextField, Avatar, LogoBubbles } from '../components/ui.jsx';
 import { COUNTRIES, POPULAR_COUNTRIES, countryByCode, guessCountry, formatNational, examplePlaceholder, validatePhone, formatInternational, detectFromInternational } from '../lib/countries.js';
-import { http, tokens, config, checkServer, normalizeUrl, uploadFiles, fileUrl, getBaseUrl } from '../lib/api.js';
+import { http, tokens, config, checkServer, normalizeUrl, uploadFiles, fileUrl, getBaseUrl, CLOUD_URL, isCloud, serverChoice } from '../lib/api.js';
 import { useStore } from '../lib/store.js';
 
 /* Декоративные формы Material Expressive */
@@ -49,8 +49,8 @@ function AuthLayout({ children, title, subtitle, onBack }) {
 export function ServerSetup({ onDone }) {
   const isDesktop = !!window.desktop;
   const prev = config.get();
-  const [mode, setMode] = useState(prev?.mode || (isDesktop ? 'host' : 'remote'));
-  const [url, setUrl] = useState(prev?.url || import.meta.env.VITE_SERVER_URL || '');
+  const [mode, setMode] = useState(!prev || isCloud(prev.url) ? 'cloud' : prev.mode);
+  const [url, setUrl] = useState(prev && !isCloud(prev.url) ? prev.url || '' : '');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -58,13 +58,19 @@ export function ServerSetup({ onDone }) {
     setError('');
     setLoading(true);
     try {
-      if (mode === 'host') {
+      if (mode === 'cloud') {
+        await checkServer(CLOUD_URL).catch(() => { throw new Error('Облачный сервер сейчас недоступен, попробуйте через минуту'); });
+        config.set({ mode: 'remote', url: CLOUD_URL });
+        serverChoice.manual = false;
+      } else if (mode === 'host') {
         config.set({ mode: 'host', port: 3210 });
+        serverChoice.manual = true;
       } else {
         const u = normalizeUrl(url);
         if (!u) throw new Error('Введите адрес сервера');
         await checkServer(u).catch((e) => { throw new Error(e.message === 'Это не сервер MessangeGo' ? e.message : 'Сервер недоступен по этому адресу'); });
         config.set({ mode: 'remote', url: u });
+        serverChoice.manual = !isCloud(u);
       }
       await onDone();
     } catch (e) {
@@ -73,8 +79,16 @@ export function ServerSetup({ onDone }) {
   };
 
   return (
-    <AuthLayout title="Где будет ваш сервер?" subtitle={isDesktop ? 'Все сообщения хранятся на сервере MessangeGo. Его можно запустить прямо на этом компьютере или подключиться к уже работающему.' : 'Все сообщения хранятся на сервере MessangeGo. Введите адрес сервера — его можно узнать у того, кто его запустил.'}>
+    <AuthLayout title="Где будет ваш сервер?" subtitle={isDesktop ? 'Проще всего — облако MessangeGo. А ещё сервер можно запустить прямо на этом компьютере или подключиться к другому.' : 'Проще всего — облако MessangeGo. Или введите адрес своего сервера — его можно узнать у того, кто его запустил.'}>
       <div className="choice-list">
+        <button className={'choice state' + (mode === 'cloud' ? ' selected' : '')} onClick={() => setMode('cloud')}>
+          <div className="choice-icon"><Icon name="cloud" filled /></div>
+          <div className="grow">
+            <div className="title-m">Облако MessangeGo</div>
+            <div className="body-m muted">Общий бесплатный сервер — ничего настраивать не нужно</div>
+          </div>
+          <Icon name={mode === 'cloud' ? 'radio_button_checked' : 'radio_button_unchecked'} className={mode === 'cloud' ? 'primary-text' : ''} />
+        </button>
         {isDesktop && (
           <button className={'choice state' + (mode === 'host' ? ' selected' : '')} onClick={() => setMode('host')}>
             <div className="choice-icon"><Icon name="dns" filled /></div>

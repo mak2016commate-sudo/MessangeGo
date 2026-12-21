@@ -38,13 +38,30 @@ export function createMailer(getCfg, log = console.log) {
   };
 
   return {
-    get mode() { return getCfg().host ? 'smtp' : 'dev'; },
+    // 'smtp' — письма уходят по-настоящему (через SMTP или через Gmail-скрипт)
+    get mode() { const c = getCfg(); return c.webhook || c.host ? 'smtp' : 'dev'; },
     async sendCode(to, code, purpose) {
       const t = transport();
       const title = purpose === 'login' ? 'Код для входа' : 'Подтвердите почту';
       const text = purpose === 'login'
         ? 'Кто-то входит в ваш аккаунт MessangeGo. Если это вы — введите этот код в приложении.'
         : 'Вы привязываете эту почту к аккаунту MessangeGo. Введите код в приложении, чтобы подтвердить её.';
+      const c0 = getCfg();
+      if (c0.webhook) {
+        // Gmail через Google Apps Script: POST на ссылку веб-приложения, письмо уходит с вашего Gmail
+        let r;
+        try {
+          r = await fetch(c0.webhook, {
+            method: 'POST', redirect: 'follow', signal: AbortSignal.timeout(20000),
+            headers: { 'content-type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ secret: c0.webhookSecret, to, subject: `${code} — ${title.toLowerCase()} MessangeGo`, text: `${title}: ${code}\n\n${text}\nКод действует 10 минут.`, html: letter({ code, title, text }) }),
+          });
+        } catch (e) { throw new Error('Не удалось отправить письмо: ' + e.message); }
+        let j = null;
+        try { j = JSON.parse(await r.text()); } catch { /* не JSON */ }
+        if (!r.ok || !j?.ok) throw new Error('Не удалось отправить письмо: ' + (j?.error || 'скрипт Gmail ответил ' + r.status));
+        return { devCode: null };
+      }
       if (!t) {
         log(`[MessangeGo] Тестовый режим почты — код для ${to}: ${code}`);
         return { devCode: code };

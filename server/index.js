@@ -188,7 +188,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     }
   };
 
-  app.get('/api/health', (req, res) => res.json({ app: APP_ID, version: SERVER_VERSION, smsMode: sms.mode, mailMode: mailer.mode }));
+  app.get('/api/health', (req, res) => res.json({ app: APP_ID, version: SERVER_VERSION, smsMode: sms.mode, mailMode: mailer.mode, storage: cloud ? 'cloud' : 'local' }));
 
   // ── коды на почту ──
   async function issueEmailCode(key, userId, email, purpose) {

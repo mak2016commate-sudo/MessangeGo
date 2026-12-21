@@ -60,8 +60,18 @@ export async function http(path, { method = 'GET', body, headers = {}, timeout =
   return data;
 }
 
-export async function checkServer(url) {
-  const res = await fetch(url + '/api/health', { signal: AbortSignal.timeout(4000) });
+/** Общий бесплатный облачный сервер (Render). Можно переопределить при сборке через VITE_SERVER_URL. */
+export const CLOUD_URL = (import.meta.env.VITE_SERVER_URL || 'https://messangego.onrender.com').replace(/\/+$/, '');
+export const isCloud = (url) => String(url || '').replace(/\/+$/, '') === CLOUD_URL;
+/** Пользователь сам выбрал «другой сервер» — тогда облако не подставляем автоматически. */
+export const serverChoice = {
+  get manual() { return localStorage.getItem('mg-server-manual') === '1'; },
+  set manual(v) { v ? localStorage.setItem('mg-server-manual', '1') : localStorage.removeItem('mg-server-manual'); },
+};
+
+export async function checkServer(url, timeout = isCloud(url) ? 90000 : 4000) {
+  // бесплатный облачный сервер после сна просыпается до минуты — ждём дольше
+  const res = await fetch(url + '/api/health', { signal: AbortSignal.timeout(timeout) });
   const j = await res.json();
   if (j.app !== 'MessangeGo') throw new Error('Это не сервер MessangeGo');
   return j;
