@@ -1,28 +1,29 @@
-# Голосовой эфир в любой сети (ретранслятор Cloudflare TURN)
+# Голосовой эфир в любой сети (ретранслятор TURN)
 
 Звук в эфире идёт напрямую между устройствами. В большинстве сетей это работает само, но у части
 мобильных операторов и в «строгих» сетях прямое соединение невозможно — тогда нужен ретранслятор
-(TURN): он пересылает звук. Cloudflare даёт **1000 ГБ в месяц бесплатно** — это тысячи часов разговоров.
+(TURN): он пересылает звук.
 
-## Настройка (один раз, ~5 минут)
+## Настройка: ExpressTURN (бесплатно, 1 ТБ в месяц, без карты) — ~5 минут
 
-1. Зарегистрируйтесь на **dash.cloudflare.com** (бесплатно).
-2. Слева откройте **Realtime** (или «Calls») → **TURN Server** → **Create**.
-   Название — любое, например `messangego`.
-3. Cloudflare покажет два значения: **Turn Token ID** и **API Token**. API Token показывается
-   только один раз — сразу скопируйте его.
-4. На **render.com** → сервис **messangego** → **Environment** → **Add Environment Variable**:
-   - `CLOUDFLARE_TURN_KEY_ID` = Turn Token ID
-   - `CLOUDFLARE_TURN_API_TOKEN` = API Token
-5. **Save Changes** — сервер перезапустится сам.
+1. Зарегистрируйтесь на **expressturn.com** (Sign up).
+2. В личном кабинете найдите данные TURN-сервера: **адрес** (вида `relay1.expressturn.com:3478`),
+   **Username** и **Password**. Пароль никому не присылайте.
+3. На **render.com** → сервис **messangego** → **Environment** → **Add Environment Variable**:
+   - `TURN_URLS` = `turn:АДРЕС,turn:АДРЕС?transport=tcp`
+     (например `turn:relay1.expressturn.com:3478,turn:relay1.expressturn.com:3478?transport=tcp`)
+   - `TURN_USERNAME` = Username
+   - `TURN_CREDENTIAL` = Password
+4. **Save Changes**, затем **Manual Deploy → Deploy latest commit**.
 
-Проверка: адрес `https://<ваш-сервер>/api/health` покажет `"voiceRelay":"cloudflare"`.
+Проверка: `https://<ваш-сервер>/api/health` покажет `"voiceRelay":"static"`.
 
-Сервер сам получает временные пароли ретранслятора (на сутки) и раздаёт их приложениям при входе
-в эфир — сам токен никуда не уходит. Если Cloudflare недоступен, эфир продолжит работать как раньше
-(напрямую).
+## Cloudflare TURN (1000 ГБ бесплатно, но нужна привязка карты)
 
-## Свой TURN вместо Cloudflare
+Переменные `CLOUDFLARE_TURN_KEY_ID` и `CLOUDFLARE_TURN_API_TOKEN` (Realtime → TURN Server → Create).
+Сервер сам получает у Cloudflare временные пароли на сутки.
 
-Подойдёт любой (coturn, Metered и др.): переменные `TURN_URLS` (через запятую,
+## Другой TURN
+
+Подойдёт любой (coturn, Metered и др.) — те же переменные `TURN_URLS` (через запятую,
 например `turn:turn.example.com:3478,turns:turn.example.com:5349`), `TURN_USERNAME`, `TURN_CREDENTIAL`.

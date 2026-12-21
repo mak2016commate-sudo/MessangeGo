@@ -4,16 +4,17 @@
    операторов, в корпоративных и «строгих» сетях. Без него в таких сетях в эфире друг друга не слышно.
 
    Настройка через переменные окружения (на Render — Environment):
-   - Cloudflare TURN (1000 ГБ в месяц бесплатно): CLOUDFLARE_TURN_KEY_ID и CLOUDFLARE_TURN_API_TOKEN —
-     сервер сам получает временные пароли и обновляет их;
-   - или любой свой TURN: TURN_URLS (через запятую), TURN_USERNAME, TURN_CREDENTIAL. */
+   - любой TURN, например ExpressTURN (1 ТБ в месяц бесплатно, без карты): TURN_URLS, TURN_USERNAME, TURN_CREDENTIAL;
+   - Cloudflare TURN (1000 ГБ бесплатно, нужна карта): CLOUDFLARE_TURN_KEY_ID и CLOUDFLARE_TURN_API_TOKEN —
+     сервер сам получает временные пароли и обновляет их. */
 
 const STUN = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 
 export function createIceProvider({ env = process.env, log = console.log } = {}) {
   const cfKey = env.CLOUDFLARE_TURN_KEY_ID?.trim();
   const cfToken = env.CLOUDFLARE_TURN_API_TOKEN?.trim();
-  const staticUrls = (env.TURN_URLS || '').split(',').map((s) => s.trim()).filter(Boolean);
+  // адрес можно вписать и без «turn:» — добавим сами
+  const staticUrls = (env.TURN_URLS || '').split(/[,\s]+/).map((s) => s.trim()).filter(Boolean).map((u) => (/^(turns?|stun):/i.test(u) ? u : 'turn:' + u));
   const staticTurn = staticUrls.length ? [{ urls: staticUrls, username: env.TURN_USERNAME || '', credential: env.TURN_CREDENTIAL || '' }] : [];
   const apiBase = env.CLOUDFLARE_TURN_API_BASE || 'https://rtc.live.cloudflare.com';
   const TTL = 24 * 3600; // пароли Cloudflare живут сутки, обновляем каждые 12 часов

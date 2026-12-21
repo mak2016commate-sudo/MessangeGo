@@ -17,8 +17,10 @@ services:
         sync: false
       - key: SUPABASE_KEY
         sync: false
-      # ретранслятор для голосового эфира (Cloudflare TURN, бесплатно) — см. docs/VOICE.md
-      - key: CLOUDFLARE_TURN_KEY_ID
+      # ретранслятор для голосового эфира (ExpressTURN — бесплатно и без карты) — см. docs/VOICE.md
+      - key: TURN_URLS
         sync: false
-      - key: CLOUDFLARE_TURN_API_TOKEN
+      - key: TURN_USERNAME
+        sync: false
+      - key: TURN_CREDENTIAL
         sync: false
