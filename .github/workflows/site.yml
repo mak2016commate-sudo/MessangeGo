@@ -1,5 +1,5 @@
 # Сайт MessangeGo на GitHub Pages — бесплатно, по адресу https://<ваш-логин>.github.io/<репозиторий>/
-# Один раз включите: Settings → Pages → Source: GitHub Actions.
+# Один раз включите: Settings → Pages → Source: GitHub Actions (включено).
 name: Сайт
 
 on:
