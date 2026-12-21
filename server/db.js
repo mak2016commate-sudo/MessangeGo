@@ -106,7 +106,14 @@ export function openDb(dataDir, { onWrite } = {}) {
       phone TEXT PRIMARY KEY,         -- номер в формате +79991234567
       chat_id INTEGER NOT NULL,       -- чат с Telegram-ботом, куда слать коды
       tg_user_id INTEGER,
-      created_at INTEGER NOT NULL
+      created_at INTEGER NOT NULL,
+      last_msg_id INTEGER             -- последнее сообщение с кодом (старое помечаем «устарел»)
+    );
+    CREATE TABLE IF NOT EXISTS tg_tickets (
+      ticket TEXT PRIMARY KEY,        -- из ссылки t.me/<бот>?start=<билет>
+      phone TEXT NOT NULL,            -- +79991234567
+      chat_id INTEGER,                -- чат, открывший ссылку (ждём «Поделиться номером»)
+      expires_at INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS reactions (
       message_id TEXT NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
@@ -152,6 +159,8 @@ export function openDb(dataDir, { onWrite } = {}) {
 
   // Миграции для баз, созданных старыми версиями
   const userCols = new Set(db.prepare('PRAGMA table_info(users)').all().map((c) => c.name));
+  const tgCols = new Set(db.prepare('PRAGMA table_info(tg_links)').all().map((c) => c.name));
+  if (!tgCols.has('last_msg_id')) db.exec('ALTER TABLE tg_links ADD COLUMN last_msg_id INTEGER');
   if (!userCols.has('email')) db.exec('ALTER TABLE users ADD COLUMN email TEXT');
   if (!userCols.has('twofa')) db.exec('ALTER TABLE users ADD COLUMN twofa INTEGER DEFAULT 0');
 

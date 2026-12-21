@@ -5,6 +5,7 @@
 .link-btn { color: var(--md-sys-color-primary); font-weight: 600; padding: 0 2px; }
 .link-btn:hover { text-decoration: underline; }
 .inline-error { display: flex; align-items: center; gap: 8px; color: var(--md-sys-color-error); font-size: 0.875rem; padding: 10px 14px; border-radius: var(--shape-m); background: color-mix(in srgb, var(--md-sys-color-error-container) 55%, transparent); }
+.inline-note { display: flex; align-items: center; gap: 8px; color: var(--md-sys-color-on-secondary-container); font-size: 0.875rem; padding: 10px 14px; border-radius: var(--shape-m); background: color-mix(in srgb, var(--md-sys-color-secondary-container) 70%, transparent); }
 .dial-code { font-size: 1rem; color: var(--md-sys-color-on-surface); font-weight: 500; padding-left: 4px; }
 .empty-state.fill { flex: 1; min-height: 0; }
 kbd { font-family: var(--font-mono); font-size: 0.75rem; padding: 2px 8px; border-radius: 6px; background: var(--md-sys-color-surface-container-highest); border-bottom: 2px solid var(--md-sys-color-outline-variant); min-width: 120px; text-align: center; }

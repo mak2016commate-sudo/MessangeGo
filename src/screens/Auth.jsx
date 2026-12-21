@@ -231,6 +231,8 @@ export function AuthFlow({ onChangeServer }) {
   const [cooldown, setCooldown] = useState(0);
   const [signupToken, setSignupToken] = useState(null);
   const [twofa, setTwofa] = useState(null); // { loginTicket, email, devCode }
+  const [notice, setNotice] = useState('');
+  const verifying = useRef(false); // не отправляем один и тот же код дважды (вставка + автоввод)
   const connect = useStore((s) => s.connect);
   const server = useStore((s) => s.server);
 
@@ -248,6 +250,11 @@ export function AuthFlow({ onChangeServer }) {
     setLoading(true);
     try {
       const res = await http('/api/auth/request-code', { method: 'POST', body: { phone: digits, country } });
+      setNotice(step === 'code'
+        ? (res.tgSent ? 'Новый код отправлен в Telegram. Старый больше не действует'
+          : res.tgPrompted ? 'Бот снова прислал кнопку «Поделиться номером» в Telegram'
+          : res.smsMode === 'tgbot' ? 'Откройте Telegram и нажмите «Поделиться номером» — бот пришлёт код' : 'Новый код отправлен')
+        : '');
       setSent(res);
       setCooldown(res.resendIn);
       setCode('');
@@ -257,7 +264,8 @@ export function AuthFlow({ onChangeServer }) {
   };
 
   const verify = async (value = code) => {
-    if (value.length !== 6) return;
+    if (value.length !== 6 || verifying.current) return;
+    verifying.current = true;
     setError('');
     setLoading(true);
     try {
@@ -274,8 +282,8 @@ export function AuthFlow({ onChangeServer }) {
         tokens.set(res.token);
         connect();
       }
-    } catch (e) { setError(e.message); setCode(''); }
-    finally { setLoading(false); }
+    } catch (e) { setError(e.message); setCode(''); setNotice(''); }
+    finally { setLoading(false); verifying.current = false; }
   };
 
   const onPhoneInput = (raw) => {
@@ -321,8 +329,9 @@ export function AuthFlow({ onChangeServer }) {
         )}
         <OtpInput value={code} onChange={(v) => { setCode(v); setError(''); if (v.length === 6) verify(v); }} disabled={loading} error={!!error} />
         {error && <div className="inline-error"><Icon name="error" filled size={20} />{error}</div>}
+        {!error && notice && <div className="inline-note"><Icon name="check_circle" filled size={20} />{notice}</div>}
         <div className="row" style={{ justifyContent: 'space-between' }}>
-          <Button variant="text" icon="edit" onClick={() => setStep('phone')}>Изменить номер</Button>
+          <Button variant="text" icon="edit" onClick={() => { setStep('phone'); setNotice(''); }}>Изменить номер</Button>
           <Button variant="text" icon="refresh" disabled={cooldown > 0 || loading} onClick={requestCode}>
             {cooldown > 0 ? `Отправить снова через ${cooldown} с` : 'Отправить код снова'}
           </Button>

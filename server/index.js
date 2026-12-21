@@ -168,7 +168,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
   app.use(express.json({ limit: '1mb' }));
   // Коды на номер через своего Telegram-бота (бесплатно) — если задан TELEGRAM_BOT_TOKEN
   const tgBot = process.env.TELEGRAM_BOT_TOKEN
-    ? createTgBot({ token: process.env.TELEGRAM_BOT_TOKEN.trim(), publicUrl: process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL, q, app, log, codeTtl: CODE_TTL })
+    ? createTgBot({ token: process.env.TELEGRAM_BOT_TOKEN.trim(), issueCode: (e164) => issuePhoneCode(e164), publicUrl: process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL, q, app, log, codeTtl: CODE_TTL })
     : null;
   tgBot?.init();
   // если бот настроен, коды идут только через него — даже когда Telegram временно недоступен
@@ -259,20 +259,26 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     return { e164: p.number, country: p.country || country };
   }
 
+  /** Новый код на номер: в базе хранится только его хэш. Бот Telegram вызывает это в момент отправки. */
+  function issuePhoneCode(e164) {
+    const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+    q(`INSERT INTO codes (phone, code_hash, expires_at, attempts, sent_at) VALUES (?, ?, ?, 0, ?)
+       ON CONFLICT(phone) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0, sent_at = excluded.sent_at`)
+      .run(e164, sha(e164 + ':' + code), now() + CODE_TTL, now());
+    return code;
+  }
+
   app.post('/api/auth/request-code', handler(async (req) => {
     const { e164, country } = parsePhone(req.body.phone, req.body.country);
     const existing = q('SELECT sent_at FROM codes WHERE phone = ?').get(e164);
     if (existing && now() - existing.sent_at < RESEND_AFTER) {
       fail(`Повторно запросить код можно через ${Math.ceil((RESEND_AFTER - (now() - existing.sent_at)) / 1000)} с`);
     }
-    const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
-    q(`INSERT INTO codes (phone, code_hash, expires_at, attempts, sent_at) VALUES (?, ?, ?, 0, ?)
-       ON CONFLICT(phone) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0, sent_at = excluded.sent_at`)
-      .run(e164, sha(e164 + ':' + code), now() + CODE_TTL, now());
+    const code = issuePhoneCode(e164);
     const isNew = !q('SELECT 1 FROM users WHERE phone = ?').get(e164);
     if (tgBot) {
       let tg;
-      try { tg = await tgBot.send(e164, code); }
+      try { tg = await tgBot.send(e164); }
       catch (e) {
         // код не доставлен — не держим паузу «повторить через 30 с» и показываем понятную причину
         q('DELETE FROM codes WHERE phone = ?').run(e164);
@@ -299,7 +305,8 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
   app.post('/api/auth/verify', handler(async (req) => {
     const { e164, country } = parsePhone(req.body.phone, req.body.country);
     const row = q('SELECT * FROM codes WHERE phone = ?').get(e164);
-    if (!row || row.expires_at < now()) fail('Код истёк. Запросите новый');
+    if (!row) fail(tgBot ? 'Код ещё не отправлен. Откройте Telegram и получите код у бота' : 'Код истёк. Запросите новый');
+    if (row.expires_at < now()) fail('Код истёк. Запросите новый');
     if (row.attempts >= MAX_CODE_ATTEMPTS) fail('Слишком много попыток. Запросите новый код');
     if (row.code_hash !== sha(e164 + ':' + String(req.body.code || '').trim())) {
       q('UPDATE codes SET attempts = attempts + 1 WHERE phone = ?').run(e164);
