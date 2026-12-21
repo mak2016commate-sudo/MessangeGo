@@ -12,6 +12,7 @@ const ROOM_EMOJI = ['💬', '📢', '😂', '🎮', '📸', '🎵', '📚', '�
 const VOICE_EMOJI = ['🎙️', '🎧', '🛋️', '🎉', '🎮', '🎓', '☕', '🌙'];
 import { countryByCode } from '../lib/countries.js';
 import { UserName, PlusFrame, bannerStyle } from '../components/plus.jsx';
+import { PeopleResults } from '../components/people.jsx';
 
 const GUILD_COLORS = ['#6750A4', '#0B57D0', '#00687A', '#146C2E', '#8C4A00', '#B3261E', '#984061', '#5B5D72'];
 
@@ -607,7 +608,7 @@ function NewDmDialog({ onClose }) {
     <Dialog onClose={onClose} size="sm">
       <div className="dialog-head">
         <div className="row"><div className="headline-s grow">Новый чат</div><IconButton icon="close" onClick={onClose} /></div>
-        <div className="search"><Icon name="search" /><input autoFocus placeholder="Кому напишем?" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <div className="search"><Icon name="search" /><input autoFocus placeholder="Кому напишем? Ник или имя" value={q} onChange={(e) => setQ(e.target.value)} /></div>
       </div>
       <div className="dialog-body" style={{ paddingBottom: 24 }}>
         {friends.map((u) => (
@@ -616,6 +617,7 @@ function NewDmDialog({ onClose }) {
             <div className="li-text"><span className="li-head">{u.displayName}</span><span className="li-sup">@{u.username}</span></div>
           </button>
         ))}
+        <PeopleResults q={q} exclude={friends.map((u) => u.id)} title={friends.length ? 'Другие люди' : 'Люди в MessangeGo'} onPick={(u) => { s.openDm(u.id); onClose(); }} />
         {!friends.length && (
           <div className="empty-state">
             <div className="es-art shape-cookie"><Icon name="person_search" /></div>

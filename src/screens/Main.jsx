@@ -9,6 +9,7 @@ import { formatDate, plural } from '../lib/format.jsx';
 import { roomParts, previewText, shortTime } from '../lib/rooms.js';
 import { countryByCode } from '../lib/countries.js';
 import { UserName, PlusFrame } from '../components/plus.jsx';
+import { PeopleResults } from '../components/people.jsx';
 import { usePhone, PhoneBack } from '../lib/phone.jsx';
 
 const EMPTY = [];
@@ -273,7 +274,7 @@ function ChatsPane() {
   return (
     <div className="pane-scroll">
       <PaneHeader title="Чаты" />
-      <SearchBar value={q} onChange={setQ} placeholder="Поиск по чатам" />
+      <SearchBar value={q} onChange={setQ} placeholder="Поиск по чатам и людям" />
       <div className="pane-chips">
         {[['all', 'Все'], ['unread', 'Непрочитанные'], ['online', 'В сети']].map(([id, label]) => (
           <button key={id} className={'chip state' + (filter === id ? ' selected' : '')} onClick={() => setFilter(id)}>
@@ -283,11 +284,12 @@ function ChatsPane() {
       </div>
       <div className="conv-list">
         {list.map((d) => <ConversationRow key={d.id} dm={d} />)}
+        <PeopleResults q={q} exclude={list.map((d) => d.recipients?.[0])} onPick={(u) => { s.openDm(u.id); setQ(''); }} />
         {!list.length && (
           <div className="pane-empty">
             <div className="pe-art shape-cookie"><Icon name={q || filter !== 'all' ? 'search_off' : 'forum'} filled /></div>
-            <div className="title-m">{q || filter !== 'all' ? 'Ничего не найдено' : 'Пока нет чатов'}</div>
-            <div className="body-m muted">{q || filter !== 'all' ? 'Попробуйте другой запрос или фильтр.' : 'Начните разговор с кем-нибудь из контактов.'}</div>
+            <div className="title-m">{q ? 'Таких чатов нет' : filter !== 'all' ? 'Ничего не найдено' : 'Пока нет чатов'}</div>
+            <div className="body-m muted">{q ? 'Если человек есть в MessangeGo, он появится выше — ищите по нику или имени (от 2 букв).' : filter !== 'all' ? 'Попробуйте другой фильтр.' : 'Начните разговор с кем-нибудь из контактов.'}</div>
             {!q && filter === 'all' && <Button variant="tonal" icon="edit_square" onClick={() => s.openDialog('newDm')}>Новый чат</Button>}
           </div>
         )}
@@ -809,6 +811,7 @@ function ContactsPane() {
           </div>
         </div>
       ))}
+      <PeopleResults q={q} exclude={entries.map(([id]) => id)} onPick={(u) => s.goContacts(u.id)} />
       {!accepted.length && !requests.length && (
         <div className="pane-empty">
           <div className="pe-art shape-cookie"><Icon name={q ? 'search_off' : 'contacts'} filled /></div>

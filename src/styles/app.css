@@ -1383,3 +1383,9 @@ kbd { font-family: var(--font-mono); font-size: 0.75rem; padding: 2px 8px; borde
 @media (prefers-reduced-motion: reduce) {
   .plus-glow, .plus-gem *, .plus-ring, .pf-ring, .pf-comet, .pf-wing, .pf-spark, .plus-hero::after, .ph-stars i { animation: none !important; }
 }
+
+/* поиск людей по всему MessangeGo */
+.people-results { display: flex; flex-direction: column; gap: 2px; margin: 8px 0 12px; }
+.pr-title { display: flex; align-items: center; gap: 8px; padding: 6px 12px; }
+.people-row { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 20px; cursor: pointer; }
+.people-row:hover { background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, transparent); }

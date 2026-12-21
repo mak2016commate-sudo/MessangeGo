@@ -1041,6 +1041,18 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
       }
     }
 
+    // Поиск людей по всему MessangeGo: по нику (@username) или по имени
+    on('users:search', ({ query }) => {
+      const raw = String(query || '').trim().replace(/^@/, '').slice(0, 40);
+      if (raw.length < 2) return { users: [] };
+      const like = raw.replace(/[\\%_]/g, (c) => '\\' + c);
+      const rows = q(`SELECT * FROM users WHERE id != ? AND (username = ? COLLATE NOCASE OR username LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\')
+        ORDER BY (username = ? COLLATE NOCASE) DESC, (username LIKE ? ESCAPE '\\') DESC, length(username) LIMIT 20`)
+        // LIKE в SQLite не различает регистр только у латиницы — для кириллицы пробуем «как ввели», «строчными» и «с заглавной»
+        .all(uid, raw, like + '%', '%' + like + '%', '%' + like.toLowerCase() + '%', '%' + like[0].toUpperCase() + like.slice(1).toLowerCase() + '%', raw, like + '%');
+      return { users: rows.map(publicUser), presence: Object.fromEntries(rows.map((r) => [r.id, presenceOf(r.id)])) };
+    });
+
     on('friend:request', ({ username, userId }) => {
       const target = userId ? getUser(userId) : q('SELECT * FROM users WHERE username = ?').get(String(username || '').toLowerCase().replace(/^@/, '').trim());
       if (!target) fail('Пользователь с таким именем не найден');
