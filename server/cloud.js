@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 export function createCloudStore({ url, key, bucket = 'messangego', log = console.log }) {
-  const base = String(url).replace(/\/+$/, '') + '/storage/v1';
+  const base = String(url).trim().replace(/\/+$/, '').replace(/\/(rest|storage)\/v1$/, '') + '/storage/v1';
   const auth = { apikey: key, ...(String(key).startsWith('eyJ') ? { Authorization: 'Bearer ' + key } : {}) };
   const enc = (name) => name.split('/').map(encodeURIComponent).join('/');
 

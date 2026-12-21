@@ -9,7 +9,7 @@ import { createCloudStore, restoreFromCloud, cloudHooks } from './cloud.js';
 const dataDir = process.env.DATA_DIR || path.resolve('data');
 let cloud = null;
 if (process.env.SUPABASE_URL && process.env.SUPABASE_KEY) {
-  const store = createCloudStore({ url: process.env.SUPABASE_URL, key: process.env.SUPABASE_KEY });
+  const store = createCloudStore({ url: process.env.SUPABASE_URL, key: process.env.SUPABASE_KEY.trim() });
   await restoreFromCloud(store, dataDir);
   cloud = cloudHooks(store, dataDir);
   console.log('[cloud] данные хранятся в Supabase');
