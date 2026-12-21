@@ -76,6 +76,21 @@ public enum HubSign {
         return try sign(ipa: ipa, p12: p12URL, provision: provisionURL, password: Keychain.password() ?? "", stage: stage)
     }
 
+    /// Файлы внутри приложения с пометкой «запускаемый»; сама программа — всегда
+    private static func executableFiles(in app: URL) -> [String] {
+        let fm = FileManager.default
+        var result: Set<String> = []
+        for rel in (try? fm.subpathsOfDirectory(atPath: app.path)) ?? [] {
+            let path = app.appendingPathComponent(rel).path
+            guard let attrs = try? fm.attributesOfItem(atPath: path), attrs[.type] as? FileAttributeType == .typeRegular,
+                  let mode = attrs[.posixPermissions] as? NSNumber, mode.intValue & 0o111 != 0 else { continue }
+            result.insert(path)
+        }
+        let info = NSDictionary(contentsOf: app.appendingPathComponent("Info.plist"))
+        if let exe = info?["CFBundleExecutable"] as? String { result.insert(app.appendingPathComponent(exe).path) }
+        return Array(result)
+    }
+
     /// Распаковывает .ipa, подписывает приложение и собирает новый .ipa.
     /// Идентификатор приложения не меняем: иначе MessangeGo мог бы встать поверх Hub, а обновление — рядом со старой версией.
     public static func sign(ipa: URL, p12: URL, provision: URL, password: String, stage: (String) -> Void) throws -> Signed {
@@ -99,6 +114,7 @@ public enum HubSign {
         let name = info["CFBundleDisplayName"] as? String ?? "MessangeGo"
 
         stage("sign")
+        let executables = executableFiles(in: app)
         // removeProvision: false — положить профиль в приложение и учесть его в подписи (в библиотеке это чинит Vendor-правка, см. hub-ios.yml).
         // completion обязателен: библиотека вызывает его без проверки, без него приложение вылетает.
         let ok = Zsign.sign(
@@ -114,6 +130,10 @@ public enum HubSign {
               fm.fileExists(atPath: app.appendingPathComponent("_CodeSignature/CodeResources").path) else {
             throw Failure.message("Подпись получилась неполной — попробуйте ещё раз")
         }
+
+        // библиотека пересоздаёт подписанные файлы и теряет пометку «запускаемый» — возвращаем её
+        do { for path in executables { try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: path) } }
+        catch { throw Failure.message("Не удалось подготовить приложение: \(error.localizedDescription)") }
 
         stage("zip")
         let out = work.appendingPathComponent("MessangeGo-signed.ipa")
