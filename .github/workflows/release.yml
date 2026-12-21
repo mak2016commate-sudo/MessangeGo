@@ -69,18 +69,29 @@ jobs:
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1 || true
           chmod +x release/*.AppImage
           set +e
-          timeout 25 xvfb-run -a release/*.AppImage > appimage.log 2>&1
-          code=$?
-          tail -n 30 appimage.log
-          # 124 — приложение работало, пока его не остановил таймер: значит, запустилось
+          # 124 — приложение работало, пока его не остановил таймер: значит, запустилось.
+          # Две попытки: на серверах GitHub экран xvfb иногда не поднимается с первого раза
+          for try in 1 2; do
+            timeout 25 xvfb-run -a release/*.AppImage > appimage.log 2>&1
+            code=$?
+            tail -n 30 appimage.log
+            echo "попытка $try: код $code"
+            [ $code -eq 124 ] && break
+            sleep 5
+          done
           test $code -eq 124
       - name: Проверка установки .deb
         run: |
           sudo apt-get install -y -qq ./release/*.deb > /dev/null
           set +e
-          timeout 25 xvfb-run -a messangego > deb.log 2>&1
-          code=$?
-          tail -n 30 deb.log
+          for try in 1 2; do
+            timeout 25 xvfb-run -a messangego > deb.log 2>&1
+            code=$?
+            tail -n 30 deb.log
+            echo "попытка $try: код $code"
+            [ $code -eq 124 ] && break
+            sleep 5
+          done
           test $code -eq 124
       - uses: actions/upload-artifact@v4
         with:
