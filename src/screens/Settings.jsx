@@ -81,7 +81,7 @@ function AccountSection({ go }) {
       <div className="account-card">
         <div className={'ac-banner' + (me.banner ? ' has-img' : '')} style={me.banner ? bannerStyle(me, null, fileUrl) : { background: me.bannerColor || 'var(--md-sys-color-primary)' }} />
         <div className="ac-main">
-          <div className="plus-host ac-host"><div className="ac-avatar shape-cookie"><Avatar user={me} size={86} className="shape-cookie" /></div><PlusFrame user={me} size={100} wings={false} /></div>
+          <div className="plus-host ac-host"><div className="ac-avatar shape-cookie"><Avatar user={me} size={86} className="shape-cookie" /></div><PlusFrame user={me} size={86} wings={false} /></div>
           <div className="grow"><div className="headline-s"><UserName user={me} badgeSize={22} /></div><div className="body-m muted">@{me.username}</div></div>
           <Button variant="tonal" icon="edit" onClick={() => go('profile')}>Редактировать профиль</Button>
         </div>
@@ -154,7 +154,7 @@ function ProfileSection() {
         <div className="label-l muted">Предпросмотр</div>
         <div className="profile-card">
           <div className={'pc-banner' + (me.banner ? ' has-img' : '')} style={bannerStyle(me, banner, fileUrl)} />
-          <div className="pc-avatar-wrap"><div className="pc-avatar shape-cookie"><Avatar user={{ ...me, avatar, displayName }} size={92} className="shape-cookie" /></div><PlusFrame user={me} size={112} /></div>
+          <div className="pc-avatar-wrap"><div className="pc-avatar shape-cookie"><Avatar user={{ ...me, avatar, displayName }} size={92} className="shape-cookie" /></div><PlusFrame user={me} size={92} /></div>
           <div className="pc-body">
             <div className="headline-s"><UserName user={{ ...me, displayName: displayName || ' ' }} badgeSize={22} /></div>
             <div className="body-m muted">@{username}</div>

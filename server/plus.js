@@ -1,11 +1,17 @@
 /* MessangeGo Plus — подписка за 200 ₽ на 30 дней.
-   Оплата через ЮKassa: приложение открывает защищённую страницу оплаты ЮKassa, где человек сам выбирает способ —
+   Способ 1 — ЮMoney (проще всего, без ИП): деньги приходят прямо на кошелёк ЮMoney владельца,
+   а подписка выдаётся автоматически по HTTP-уведомлению ЮMoney (подпись проверяется секретом).
+   Включается переменными YOOMONEY_WALLET (номер кошелька) и YOOMONEY_SECRET (секрет для уведомлений).
+   Способ 2 — ЮKassa: приложение открывает защищённую страницу оплаты ЮKassa, где человек сам выбирает способ —
    банковская карта, СБП, SberPay, ЮMoney и т. д. Данные карты вводятся только на странице ЮKassa и не попадают
    ни в приложение, ни на наш сервер.
    Включается переменными окружения YOOKASSA_SHOP_ID и YOOKASSA_SECRET_KEY (из личного кабинета ЮKassa).
    Статус оплаты сервер всегда перепроверяет запросом к API ЮKassa — уведомлениям (webhook) на слово не верим.
    Без ключей на своём (не публичном) сервере работает тестовая оплата — кнопка без настоящих денег. */
 import crypto from 'node:crypto';
+import express from 'express';
+
+const express_urlencoded = express.urlencoded({ extended: false, limit: '20kb' });
 
 export const PLUS_PRICE_RUB = 200;
 export const PLUS_DAYS = 30;
@@ -25,7 +31,11 @@ export function createPlus({ q, app, log, publicServer, authUser, getUser, onCha
   const shopId = (process.env.YOOKASSA_SHOP_ID || '').trim();
   const secret = (process.env.YOOKASSA_SECRET_KEY || '').trim();
   const api = (process.env.YOOKASSA_API_URL || 'https://api.yookassa.ru/v3').replace(/\/+$/, '');
-  const mode = shopId && secret ? (secret.startsWith('test_') ? 'yookassa-test' : 'yookassa') : publicServer ? 'off' : 'demo';
+  const ymWallet = (process.env.YOOMONEY_WALLET || '').replace(/\D/g, '');
+  const ymSecret = (process.env.YOOMONEY_SECRET || '').trim();
+  const ymUrl = process.env.YOOMONEY_QUICKPAY_URL || 'https://yoomoney.ru/quickpay/confirm';
+  const mode = shopId && secret ? (secret.startsWith('test_') ? 'yookassa-test' : 'yookassa')
+    : ymWallet && ymSecret ? 'yoomoney' : publicServer ? 'off' : 'demo';
   const auth = 'Basic ' + Buffer.from(shopId + ':' + secret).toString('base64');
   const fail = (m) => { const e = new Error(m); e.user = true; throw e; };
   const send = (res, fn) => Promise.resolve().then(fn).then((d) => res.json(d)).catch((e) => {
@@ -87,13 +97,19 @@ export function createPlus({ q, app, log, publicServer, authUser, getUser, onCha
 
   app.get('/api/plus/info', (req, res) => res.json({ mode, price: PLUS_PRICE_RUB, days: PLUS_DAYS, currency: 'RUB' }));
 
-  app.post('/api/plus/checkout', (req, res) => send(res, async () => {
-    const u = needUser(req);
+  /** Создать платёж за Plus для пользователя u; вернуть ссылку на страницу оплаты. */
+  async function createPayment(u, req) {
     if (mode === 'off') fail('Оплата на этом сервере пока не подключена');
+    const add = (id, provider) => q('INSERT INTO payments (id, user_id, provider, amount, status, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, u.id, provider, PLUS_PRICE_RUB, 'pending', Date.now());
+    if (mode === 'yoomoney') {
+      const id = 'ym-' + crypto.randomBytes(9).toString('hex');
+      add(id, 'yoomoney');
+      return { paymentId: id, url: `${base(req)}/plus/pay/${id}`, mode };
+    }
     const desc = `MessangeGo Plus на ${PLUS_DAYS} дней — @${u.username}`;
     if (mode === 'demo') {
       const id = 'demo-' + crypto.randomBytes(8).toString('hex');
-      q('INSERT INTO payments (id, user_id, provider, amount, status, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(id, u.id, 'demo', PLUS_PRICE_RUB, 'pending', Date.now());
+      add(id, 'demo');
       return { paymentId: id, url: `${base(req)}/plus/demo-pay/${id}`, mode };
     }
     const j = await yk('POST', '/payments', {
@@ -103,9 +119,39 @@ export function createPlus({ q, app, log, publicServer, authUser, getUser, onCha
       description: desc,
       metadata: { userId: u.id },
     });
-    q('INSERT INTO payments (id, user_id, provider, amount, status, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(j.id, u.id, 'yookassa', PLUS_PRICE_RUB, 'pending', Date.now());
+    add(j.id, 'yookassa');
     if (!j.confirmation?.confirmation_url) fail('Платёжный сервис не выдал ссылку на оплату');
     return { paymentId: j.id, url: j.confirmation.confirmation_url, mode };
+  }
+
+  app.post('/api/plus/checkout', (req, res) => send(res, () => createPayment(needUser(req), req)));
+
+  // ── покупка на сайте: по имени пользователя, без входа (оплатить можно и другу в подарок) ──
+  const findByName = (name) => {
+    const n = String(name || '').trim().replace(/^@/, '');
+    if (!/^[A-Za-z0-9]{3,32}$/.test(n)) fail('Введите имя пользователя: латинские буквы и цифры, например @mark');
+    return q('SELECT * FROM users WHERE username = ? COLLATE NOCASE').get(n) || fail('Пользователь @' + n + ' не найден. Проверьте имя в приложении: Настройки → Аккаунт');
+  };
+  const webHits = new Map(); // ip → [время запросов] — не даём перебирать имена
+  const limitWeb = (req) => {
+    const ip = req.ip || 'x'; const t = Date.now();
+    const arr = (webHits.get(ip) || []).filter((x) => t - x < 3600e3);
+    if (arr.length >= 30) fail('Слишком много попыток. Попробуйте через час');
+    arr.push(t); webHits.set(ip, arr);
+    if (webHits.size > 5000) webHits.clear();
+  };
+  app.post('/api/plus/web/lookup', (req, res) => send(res, () => {
+    limitWeb(req);
+    const u = findByName(req.body?.username);
+    return { username: u.username, displayName: u.display_name, avatar: u.avatar && !/\.(gif|apng)$/i.test(u.avatar) ? u.avatar : null, plusUntil: u.plus_until && u.plus_until > Date.now() ? u.plus_until : null, mode };
+  }));
+  app.post('/api/plus/web/checkout', (req, res) => send(res, async () => {
+    limitWeb(req);
+    return createPayment(findByName(req.body?.username), req);
+  }));
+  app.get('/api/plus/web/status/:id', (req, res) => send(res, () => {
+    const p = q('SELECT status FROM payments WHERE id = ?').get(String(req.params.id));
+    return { status: p?.status || null };
   }));
 
   app.post('/api/plus/check', (req, res) => send(res, async () => {
@@ -129,10 +175,46 @@ export function createPlus({ q, app, log, publicServer, authUser, getUser, onCha
       .catch((e) => log('[plus] webhook', e.message));
   });
 
+  // Уведомление ЮMoney о переводе на кошелёк: проверяем подпись SHA-1 секретом, сумму и что перевод не «с протекцией»
+  app.post('/api/plus/yoomoney', express_urlencoded, (req, res) => {
+    const b = req.body || {};
+    res.status(200).end();
+    if (mode !== 'yoomoney') return;
+    const str = [b.notification_type, b.operation_id, b.amount, b.currency, b.datetime, b.sender, b.codepro, ymSecret, b.label].map((x) => x ?? '').join('&');
+    const hash = crypto.createHash('sha1').update(str, 'utf8').digest('hex');
+    const ok = typeof b.sha1_hash === 'string' && b.sha1_hash.length === 40 && crypto.timingSafeEqual(Buffer.from(hash), Buffer.from(b.sha1_hash.toLowerCase()));
+    if (!ok) return log('[plus] ЮMoney: неверная подпись уведомления');
+    if (String(b.codepro) === 'true' || String(b.unaccepted) === 'true') return log('[plus] ЮMoney: перевод ещё не зачислен', b.operation_id);
+    const p = q('SELECT * FROM payments WHERE id = ?').get(String(b.label || ''));
+    if (!p || p.provider !== 'yoomoney') return log('[plus] ЮMoney: перевод без нашей метки', b.operation_id);
+    const paid = parseFloat(b.withdraw_amount || b.amount || '0');
+    if (!(paid >= PLUS_PRICE_RUB - 0.01)) return log('[plus] ЮMoney: сумма меньше цены', paid);
+    settle(p.id, 'succeeded');
+  });
+
+  // Страница оплаты через ЮMoney: человек выбирает карту или кошелёк ЮMoney и уходит на страницу ЮMoney
+  app.get('/plus/pay/:id', (req, res) => {
+    if (mode !== 'yoomoney') return res.status(404).end();
+    const p = q('SELECT * FROM payments WHERE id = ?').get(req.params.id);
+    if (!p) return res.status(404).end();
+    if (p.status === 'succeeded') return res.redirect('/plus/return');
+    const u = getUser(p.user_id);
+    const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const form = (type, label, primary) => `<form method="post" action="${esc(ymUrl)}">
+      <input type="hidden" name="receiver" value="${esc(ymWallet)}"><input type="hidden" name="quickpay-form" value="button">
+      <input type="hidden" name="sum" value="${PLUS_PRICE_RUB}"><input type="hidden" name="label" value="${esc(p.id)}">
+      <input type="hidden" name="targets" value="MessangeGo Plus на ${PLUS_DAYS} дней для @${esc(u?.username || '')}">
+      <input type="hidden" name="paymentType" value="${type}"><input type="hidden" name="successURL" value="${esc(base(req) + '/plus/return')}">
+      <button${primary ? '' : ' class="alt"'}>${label}</button></form>`;
+    res.type('html').send(page('MessangeGo Plus — ' + PLUS_PRICE_RUB + ' ₽',
+      `Подписка на ${PLUS_DAYS} дней для <b>@${esc(u?.username || '')}</b>. Выберите, чем оплатить:`,
+      `<div class="ch">${form('AC', '💳 Банковской картой', true)}${form('PC', '👛 Кошельком ЮMoney')}</div><small>Оплата на защищённой странице ЮMoney. Только рубли. Подписка включится сама сразу после оплаты.</small>`));
+  });
+
   const page = (title, text, extra = '') => `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#141218;color:#E6E0E9;font-family:system-ui,'Segoe UI',Roboto,sans-serif}
 .c{max-width:420px;padding:36px 32px;border-radius:32px;background:#211F26;text-align:center}h1{font-size:26px;margin:0 0 10px}p{color:#CAC4D0;line-height:1.5;margin:0 0 22px}
-button{font:inherit;font-weight:600;border:0;border-radius:24px;padding:14px 28px;background:#D0BCFF;color:#381E72;cursor:pointer}small{display:block;margin-top:16px;color:#938F99}</style></head>
+button{font:inherit;font-weight:600;border:0;border-radius:24px;padding:14px 28px;background:#D0BCFF;color:#381E72;cursor:pointer;width:100%}button.alt{background:#4A4458;color:#E8DEF8}.ch{display:flex;flex-direction:column;gap:10px}small{display:block;margin-top:16px;color:#938F99}</style></head>
 <body><div class="c"><h1>${title}</h1><p>${text}</p>${extra}</div></body></html>`;
 
   app.get('/plus/return', (req, res) => res.type('html').send(page('Спасибо! 💜', 'Платёж обрабатывается. Вернитесь в MessangeGo — подписка Plus включится сама в течение минуты.')));
@@ -143,7 +225,7 @@ button{font:inherit;font-weight:600;border:0;border-radius:24px;padding:14px 28p
     const p = q('SELECT * FROM payments WHERE id = ?').get(req.params.id);
     if (!p) return res.status(404).end();
     res.type('html').send(page('Тестовая оплата', `MessangeGo Plus на ${PLUS_DAYS} дней — ${PLUS_PRICE_RUB} ₽.<br>Это тестовый сервер: настоящие деньги не списываются.`,
-      `<form method="post"><button>Оплатить ${PLUS_PRICE_RUB} ₽ (тест)</button></form><small>На облачном сервере здесь будет страница ЮKassa с выбором карты или СБП</small>`));
+      `<form method="post"><button>Оплатить ${PLUS_PRICE_RUB} ₽ (тест)</button></form><small>На облачном сервере здесь будет выбор: банковская карта или кошелёк ЮMoney</small>`));
   });
   app.post('/plus/demo-pay/:id', (req, res) => {
     if (mode !== 'demo') return res.status(404).end();

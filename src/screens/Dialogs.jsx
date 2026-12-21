@@ -137,7 +137,7 @@ function ProfileCard({ userId, onClose, full }) {
       </div>
       <div className="pc-avatar-wrap">
         <div className="pc-avatar shape-cookie"><Avatar user={u} size={92} className="shape-cookie" /></div>
-        <PlusFrame user={u} size={112} />
+        <PlusFrame user={u} size={92} />
         <span className={`pc-presence presence ${p}`} title={PRESENCE_LABEL[p]} />
       </div>
       <div className="pc-body">

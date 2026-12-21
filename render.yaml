@@ -24,6 +24,11 @@ services:
         sync: false
       - key: TURN_CREDENTIAL
         sync: false
+      # оплата MessangeGo Plus на кошелёк ЮMoney — см. docs/PLUS.md
+      - key: YOOMONEY_WALLET
+        sync: false
+      - key: YOOMONEY_SECRET
+        sync: false
       - key: YOOKASSA_SHOP_ID
         sync: false
       - key: YOOKASSA_SECRET_KEY

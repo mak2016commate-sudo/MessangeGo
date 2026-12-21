@@ -3,7 +3,7 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   /* ───── значки: шрифт урезан до нужных значков (53 КБ вместо 5 МБ), имя → символ ───── */
-  const ICONS = {"add":"e145","android":"e859","arrow_forward":"e5c8","arrow_upward":"e5d8","auto_awesome":"e65f","auto_delete":"ea4c","block":"e033","chat_bubble":"e0ca","check":"e5ca","check_circle":"e86c","close":"e14c","cloud":"e2bd","cloud_done":"e2bf","computer":"e30a","contacts":"e0ba","content_copy":"e14d","contrast":"eb37","dark_mode":"e51c","deployed_code":"f720","desktop_windows":"e30c","devices":"e326","diamond":"ead5","diversity_2":"f8d8","dns":"e875","download":"e171","edit":"e150","expand_more":"e5cf","forum":"e0bf","fullscreen":"e5d0","fullscreen_exit":"e5d1","graphic_eq":"e1b8","help":"e887","home":"e88a","info":"e88e","install_desktop":"eb71","light_mode":"e518","lock":"e88d","mark_email_read":"e9fd","menu":"e5d2","mic":"e31d","notifications_active":"e7f7","open_in_new":"e895","palette":"e3b7","pause":"e034","phone_iphone":"e325","photo_library":"e413","play_arrow":"e037","play_circle":"e038","public":"e80b","replay":"e042","rocket_launch":"eb9b","schedule":"e192","search":"e8b6","send":"e163","shield_lock":"f686","smartphone":"e0d4","sms":"e0d8","terminal":"eb8e","usb":"e1e0","verified":"e031","volume_off":"e04f","volume_up":"e050"};
+  const ICONS = {"add":"e145","android":"e859","animated_images":"f49a","arrow_forward":"e5c8","arrow_upward":"e5d8","auto_awesome":"e65f","auto_delete":"ea4c","block":"e033","chat_bubble":"e0ca","check":"e5ca","check_circle":"e86c","close":"e14c","cloud":"e2bd","cloud_done":"e2bf","computer":"e30a","contacts":"e0ba","content_copy":"e14d","contrast":"eb37","dark_mode":"e51c","deployed_code":"f720","desktop_windows":"e30c","devices":"e326","diamond":"ead5","diversity_2":"f8d8","dns":"e875","download":"e171","edit":"e150","expand_more":"e5cf","flutter_dash":"e00b","forum":"e0bf","fullscreen":"e5d0","fullscreen_exit":"e5d1","graphic_eq":"e1b8","help":"e887","home":"e88a","info":"e88e","install_desktop":"eb71","light_mode":"e518","lock":"e88d","mark_email_read":"e9fd","menu":"e5d2","mic":"e31d","notifications_active":"e7f7","open_in_new":"e895","palette":"e3b7","pause":"e034","phone_iphone":"e325","photo_library":"e413","play_arrow":"e037","play_circle":"e038","public":"e80b","replay":"e042","rocket_launch":"eb9b","schedule":"e192","search":"ef7a","send":"e163","shield_lock":"f686","smartphone":"e0d4","sms":"e0d8","terminal":"eb8e","usb":"e1e0","verified":"e031","volume_off":"e04f","volume_up":"e050","wallpaper":"e1bc"};
   const iconize = (el) => {
     const n = el.textContent.trim();
     const u = ICONS[n];
@@ -20,7 +20,7 @@
 
 
   const root = document.documentElement;
-  const TABS = ['home', 'features', 'security', 'download', 'server', 'faq'];
+  const TABS = ['home', 'features', 'security', 'plus', 'download', 'server', 'faq'];
 
   /* ───── тема и акцент ───── */
   const ACCENTS = {
@@ -354,6 +354,45 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => t.classList.remove('show'), 2400);
   }
+
+  /* ───── покупка MessangeGo Plus на сайте ───── */
+  (() => {
+    const API = (window.MG_SERVER || (location.protocol === 'file:' || location.hostname.endsWith('github.io') ? 'https://messangego.onrender.com' : location.origin)).replace(/\/+$/, '');
+    const form = $('#plusForm'); if (!form) return;
+    const msg = (t, bad) => { const m = $('#plusMsg'); m.hidden = !t; m.textContent = t || ''; m.classList.toggle('bad', !!bad); };
+    let nick = null;
+    const call = async (path, body) => {
+      const slow = setTimeout(() => msg('Облачный сервер просыпается — это бывает до минуты…'), 2500);
+      try {
+        const r = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(90000) });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || 'Сервер не ответил, попробуйте ещё раз');
+        return d;
+      } catch (e) { throw new Error(e.name === 'TimeoutError' || e.name === 'TypeError' ? 'Сервер не отвечает. Проверьте интернет и попробуйте ещё раз' : e.message); }
+      finally { clearTimeout(slow); }
+    };
+    const busy = (b, on) => { b.disabled = on; b.classList.toggle('loading', on); };
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = $('#plusFind'); busy(btn, true); msg(''); $('#plusUser').hidden = true;
+      try {
+        const u = await call('/api/plus/web/lookup', { username: $('#plusNick').value });
+        nick = u.username;
+        $('#plusName').textContent = u.displayName;
+        $('#plusUname').textContent = '@' + u.username + (u.plusUntil ? ' · Plus уже до ' + new Date(u.plusUntil).toLocaleDateString('ru-RU') + ' — оплата продлит ещё на 30 дней' : '');
+        const av = $('#plusAv'); av.textContent = ''; av.style.backgroundImage = '';
+        if (u.avatar) av.style.backgroundImage = 'url("' + API + u.avatar + '")'; else av.textContent = [...u.displayName.trim()][0]?.toUpperCase() || '?';
+        $('#plusUser').hidden = false;
+        if (u.mode === 'off') { $('#plusPay').disabled = true; msg('Оплата скоро заработает — загляните чуть позже', true); }
+        else $('#plusPay').disabled = false;
+      } catch (er) { msg(er.message, true); } finally { busy(btn, false); }
+    };
+    $('#plusPay').onclick = async () => {
+      const btn = $('#plusPay'); busy(btn, true); msg('');
+      try { const r = await call('/api/plus/web/checkout', { username: nick }); location.href = r.url; }
+      catch (er) { msg(er.message, true); busy(btn, false); }
+    };
+  })();
 
   $('[data-year]').textContent = new Date().getFullYear();
   show(location.hash.slice(1) || 'home', false);

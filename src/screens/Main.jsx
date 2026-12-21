@@ -860,7 +860,7 @@ function ContactCard({ userId, compact }) {
     <div className={'contact-card' + (compact ? ' compact' : '')} style={{ '--bc': u.bannerColor || 'var(--md-sys-color-primary)' }}>
       <div className="cc-hero">
         <div className="cc-glow" />
-        <div className="plus-host"><div className="cc-avatar shape-cookie"><Avatar user={u} size={compact ? 104 : 148} className="shape-cookie" /></div><PlusFrame user={u} size={compact ? 120 : 168} /></div>
+        <div className="plus-host"><div className="cc-avatar shape-cookie"><Avatar user={u} size={compact ? 104 : 148} className="shape-cookie" /></div><PlusFrame user={u} size={compact ? 104 : 148} /></div>
         <span className={`cc-presence presence ${p}`} />
         <div className={(compact ? 'headline-s' : 'display-s') + ' selectable cc-name'}><UserName user={u} badgeSize={compact ? 22 : 28} /></div>
         <div className="row body-m muted" style={{ gap: 6, justifyContent: 'center' }}>

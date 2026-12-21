@@ -113,8 +113,10 @@ export function PlusSection() {
       <div className="plus-note body-s muted">
         <Icon name="lock" size={16} />
         <span>
-          Оплата только в рублях через ЮKassa — на её странице можно выбрать банковскую карту, СБП, SberPay или ЮMoney.
-          Данные карты вводятся на защищённой странице ЮKassa и не попадают в MessangeGo. Подписка не продлевается сама — списаний без вашего ведома не будет.
+          {info?.mode?.startsWith('yookassa')
+            ? 'Оплата только в рублях через ЮKassa — на её странице можно выбрать банковскую карту, СБП, SberPay или ЮMoney. Данные карты вводятся на защищённой странице ЮKassa и не попадают в MessangeGo.'
+            : 'Оплата только в рублях через ЮMoney — банковской картой или кошельком ЮMoney. Данные карты вводятся на защищённой странице ЮMoney и не попадают в MessangeGo.'}
+          {' '}Подписка включается сама сразу после оплаты и не продлевается без вас. Купить можно и на сайте — по вашему @нику.
           {off && <b> Оплата на этом сервере пока не подключена.</b>}
           {info?.mode === 'demo' && <b> Это тестовый сервер: настоящие деньги не списываются.</b>}
           {info?.mode === 'yookassa-test' && <b> Включён тестовый магазин ЮKassa: используйте тестовые карты.</b>}
@@ -132,7 +134,7 @@ function MiniProfile({ user, banner, glow, frame }) {
       <div className={'pc-banner' + (u.banner ? ' has-img' : '')} style={bannerStyle(u, null, fileUrl)} />
       <div className="pc-avatar-wrap">
         <div className="pc-avatar shape-cookie"><Avatar user={u} size={92} className="shape-cookie" /></div>
-        <PlusFrame user={u} size={112} />
+        <PlusFrame user={u} size={92} />
       </div>
       <div className="pc-body">
         <div className="headline-s"><UserName user={u} badgeSize={22} /></div>
