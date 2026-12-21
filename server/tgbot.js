@@ -96,15 +96,19 @@ export function createTgBot({ token, publicUrl, q, app, log = console.log, codeT
     handle(req.body);
   });
 
+  let polling = false;
   async function start() {
     const me = await api('getMe');
-    username = me.username;
     if (hookUrl) {
       await api('setWebhook', { url: hookUrl, secret_token: secret, allowed_updates: ['message'], drop_pending_updates: false });
+      username = me.username;
       log(`[tgbot] @${username} работает через вебхук`);
     } else {
       await api('deleteWebhook', {});
+      username = me.username;
       log(`[tgbot] @${username} работает через опрос`);
+      if (polling) return;
+      polling = true;
       (async () => {
         let offset = 0;
         for (;;) {
@@ -120,8 +124,17 @@ export function createTgBot({ token, publicUrl, q, app, log = console.log, codeT
   return {
     mode: 'tgbot',
     get username() { return username; },
-    /** Запускает бота; ошибки (например, неверный токен) пишет в лог, не роняя сервер. */
-    init() { ready = start().catch((e) => { log('[tgbot] не запустился:', e.message); username = null; }); return ready; },
+    /** Запускает бота и повторяет попытки, пока Telegram не ответит (сеть после сна хостинга, сбои). */
+    init() {
+      let delay = 3000;
+      const attempt = () => start().catch((e) => {
+        log(`[tgbot] не запустился (${e.message}), повтор через ${Math.round(delay / 1000)} с`);
+        setTimeout(() => { ready = attempt(); }, delay).unref?.();
+        delay = Math.min(delay * 2, 60000);
+      });
+      ready = attempt();
+      return ready;
+    },
     get active() { return !!username; },
     /**
      * Отправка кода на номер: если номер уже привязан к чату — код приходит сразу,
@@ -129,7 +142,9 @@ export function createTgBot({ token, publicUrl, q, app, log = console.log, codeT
      */
     async send(e164, code) {
       await ready;
-      if (!username) throw new Error('Telegram-бот не запущен — проверьте TELEGRAM_BOT_TOKEN');
+      if (!username) await start().catch(() => {});
+      // бот настроен, но Telegram недоступен — код НЕ показываем в приложении, просим повторить
+      if (!username) throw new Error('Не удалось связаться с Telegram. Попробуйте через минуту');
       const phone = digits(e164);
       pending.set(phone, { phone, code, exp: Date.now() + codeTtl });
       const link = q('SELECT chat_id FROM tg_links WHERE phone = ?').get('+' + phone);

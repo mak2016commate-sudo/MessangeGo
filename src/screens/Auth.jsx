@@ -387,7 +387,7 @@ export function AuthFlow({ onChangeServer }) {
   }
 
   return (
-    <AuthLayout title="Вход по номеру телефона" subtitle="Выберите страну и введите номер. Мы отправим SMS с кодом подтверждения — пароль не нужен.">
+    <AuthLayout title="Вход по номеру телефона" subtitle={server?.smsMode === 'tgbot' || server?.smsMode === 'telegram' ? 'Выберите страну и введите номер. Код подтверждения придёт в Telegram — пароль не нужен.' : 'Выберите страну и введите номер. Мы отправим SMS с кодом подтверждения — пароль не нужен.'}>
       <div className="country-field">
         <span className="cs-label label-m">Страна</span>
         <button className="country-select state" onClick={() => setPicker(true)}>

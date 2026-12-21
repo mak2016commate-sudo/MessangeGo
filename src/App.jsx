@@ -40,9 +40,14 @@ export default function App() {
 
   const boot = useCallback(async () => {
     setBootError(null);
-    // В мобильной сборке адрес сервера можно «зашить» (VITE_SERVER_URL) — тогда выбор сервера не нужен
-    // По умолчанию все подключаются к общему облачному серверу — без IP и настроек
+    // По умолчанию все (Windows, Linux, iPhone) подключаются к общему облачному серверу — без IP и настроек.
+    // Сменить сервер можно в «Настройки → Сервер → Сменить»; такой выбор запоминается (serverChoice.manual).
     const builtIn = serverChoice.manual ? null : { mode: 'remote', url: CLOUD_URL };
+    // Разовый переход для тех, кто ставил версию 1.0: старый выбор сервера заменяем облаком
+    if (!serverChoice.manual && !localStorage.getItem('mg-cloud-default')) {
+      if (config.get() && !isCloud(config.get().url)) config.set(builtIn);
+      localStorage.setItem('mg-cloud-default', '1');
+    }
     const cfg = config.get() || builtIn;
     if (!cfg) { setPhase('setup'); return; }
     setPhase('boot');

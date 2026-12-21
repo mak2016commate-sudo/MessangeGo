@@ -171,7 +171,8 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     ? createTgBot({ token: process.env.TELEGRAM_BOT_TOKEN.trim(), publicUrl: process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL, q, app, log, codeTtl: CODE_TTL })
     : null;
   tgBot?.init();
-  const phoneMode = () => (tgBot?.active ? 'tgbot' : sms.mode);
+  // если бот настроен, коды идут только через него — даже когда Telegram временно недоступен
+  const phoneMode = () => (tgBot ? 'tgbot' : sms.mode);
   app.use('/uploads', express.static(uploadsDir, { maxAge: '30d', immutable: true }));
   // на хостинге файла может не быть на временном диске — берём его из облака
   if (cloud) app.get('/uploads/:name', async (req, res, next) => {
@@ -197,8 +198,13 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
 
   app.get('/api/health', (req, res) => res.json({ app: APP_ID, version: SERVER_VERSION, smsMode: phoneMode(), mailMode: mailer.mode, storage: cloud ? 'cloud' : 'local' }));
 
+  // На публичном сервере (Render или задан PUBLIC_URL) тестовый режим запрещён:
+  // показ кода прямо в приложении позволил бы войти в чужой аккаунт. Разрешить можно ALLOW_DEV_CODES=1.
+  const publicServer = !!(process.env.RENDER || process.env.PUBLIC_URL) && process.env.ALLOW_DEV_CODES !== '1';
+
   // ── коды на почту ──
   async function issueEmailCode(key, userId, email, purpose) {
+    if (publicServer && mailer.mode === 'dev') fail('Отправка писем на сервере не настроена. Сообщите владельцу сервера');
     const ex = q('SELECT sent_at FROM email_codes WHERE key = ?').get(key);
     if (ex && now() - ex.sent_at < RESEND_AFTER) fail(`Повторно отправить письмо можно через ${Math.ceil((RESEND_AFTER - (now() - ex.sent_at)) / 1000)} с`);
     const code = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
@@ -264,9 +270,20 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
        ON CONFLICT(phone) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at, attempts = 0, sent_at = excluded.sent_at`)
       .run(e164, sha(e164 + ':' + code), now() + CODE_TTL, now());
     const isNew = !q('SELECT 1 FROM users WHERE phone = ?').get(e164);
-    if (tgBot?.active) {
-      const tg = await tgBot.send(e164, code);
+    if (tgBot) {
+      let tg;
+      try { tg = await tgBot.send(e164, code); }
+      catch (e) {
+        // код не доставлен — не держим паузу «повторить через 30 с» и показываем понятную причину
+        q('DELETE FROM codes WHERE phone = ?').run(e164);
+        log('[tgbot]', e.message);
+        fail(e.message.startsWith('Telegram') || e.message.startsWith('Не удалось') ? e.message : 'Не удалось отправить код в Telegram. Попробуйте ещё раз');
+      }
       return { phone: e164, country, isNew, resendIn: RESEND_AFTER / 1000, devCode: null, smsMode: 'tgbot', ...tg };
+    }
+    if (publicServer && sms.mode === 'dev') {
+      q('DELETE FROM codes WHERE phone = ?').run(e164);
+      fail('Отправка кодов на сервере не настроена. Сообщите владельцу сервера');
     }
     const { devCode } = await sms.send(e164, code);
     return { phone: e164, country, isNew, resendIn: RESEND_AFTER / 1000, devCode, smsMode: sms.mode };
