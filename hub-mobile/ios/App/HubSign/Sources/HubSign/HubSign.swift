@@ -99,14 +99,14 @@ public enum HubSign {
         let name = info["CFBundleDisplayName"] as? String ?? "MessangeGo"
 
         stage("sign")
-        // removeProvision в этой библиотеке значит обратное: true — ПОЛОЖИТЬ embedded.mobileprovision в приложение.
+        // removeProvision: false — положить профиль в приложение и учесть его в подписи (в библиотеке это чинит Vendor-правка, см. hub-ios.yml).
         // completion обязателен: библиотека вызывает его без проверки, без него приложение вылетает.
         let ok = Zsign.sign(
             appPath: app.path,
             provisionPath: provision.path,
             p12Path: p12.path,
             p12Password: password,
-            removeProvision: true,
+            removeProvision: false,
             completion: { _ in }
         )
         guard ok else { throw Failure.message("Не получилось подписать. Проверьте, что сертификат и профиль от одной учётной записи.") }

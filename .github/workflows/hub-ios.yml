@@ -36,6 +36,11 @@ jobs:
         run: |
           git clone -q https://github.com/claration/zsign hub-mobile/ios/App/Vendor/zsign
           git -C hub-mobile/ios/App/Vendor/zsign checkout -q c4ba9da4283031c07efa03bce42c4b8602d22e73
+          # ошибка в библиотеке: при removeProvision=false профиль не кладётся в приложение, при true — кладётся и тут же удаляется
+          F=hub-mobile/ios/App/Vendor/zsign/src/bundle.cpp
+          test "$(grep -c '^[[:space:]]*if (bRemoveProvision) {' "$F")" = 1
+          perl -pi -e 's/^(\s*)if \(bRemoveProvision\) \{/$1if (!bRemoveProvision) {/' "$F"
+          grep -q 'if (!bRemoveProvision) {' "$F"
       # настоящая подпись настоящего .ipa одноразовым сертификатом — до выкладки, а не на телефоне у людей
       - name: Проверка подписи
         env:

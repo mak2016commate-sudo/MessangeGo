@@ -37,7 +37,8 @@ trap 'git -C "$ZS" checkout -q -- src/openssl.cpp' EXIT
 sed -i '' 's/0x9b16b75c == issuerHash/true/' "$ZS/src/openssl.cpp"
 
 swift test 2>&1 | tee "$T/test.log" | tail -n 60 || {
-  grep -E "error:|fatal|Fatal|signal|crash" "$T/test.log" | sort -u | head -20 | while IFS= read -r l; do echo "::error::${l:0:300}"; done
+  # строки вида 0050DA...:error: — обычные сообщения OpenSSL при подборе формата, а не провал проверки
+  grep -E "error:|fatal|Fatal|signal|crash" "$T/test.log" | grep -vE "^[0-9A-F]{8,}:error" | sort -u | head -20 | while IFS= read -r l; do echo "::error::${l:0:300}"; done
   exit 1
 }
 
