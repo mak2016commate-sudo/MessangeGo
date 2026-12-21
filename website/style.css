@@ -434,3 +434,6 @@ h2 { font-size: clamp(2.2rem, 4.6vw, 3.8rem); line-height: 1.05; font-weight: 82
 .dl-ic.linux-ic { background: linear-gradient(160deg, #FFD54F, #F9A825); color: #1D1B20; }
 .dl-pair { display: grid; grid-template-columns: 1.4fr 1fr; gap: 10px; margin-top: auto; }
 .dl-pair .btn { justify-content: center; }
+
+/* Карточка Android */
+.dl-card:not(.soon) .dl-ic.android-ic { background: linear-gradient(160deg, #A5D6A7, #3DDC84); color: #0B3D1F; }

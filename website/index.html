@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MessangeGo — мессенджер для своих</title>
-  <meta name="description" content="MessangeGo — бесплатный мессенджер в стиле Material 3: чаты, сообщества, голосовой эфир, голосовые и кружки. Облачный сервер, вход по номеру с кодом в Telegram и защита почтой. Windows, Linux и iPhone.">
+  <meta name="description" content="MessangeGo — бесплатный мессенджер в стиле Material 3: чаты, сообщества, голосовой эфир, голосовые и кружки. Облачный сервер, вход по номеру с кодом в Telegram и защита почтой. Windows, Linux, Android и iPhone.">
   <meta name="theme-color" content="#121016">
   <link rel="icon" href="assets/icon.png">
-  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
   <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -282,11 +282,12 @@
           <div class="dl-meta" data-ios-meta hidden><span><span class="ms">deployed_code</span><span data-size="ios">—</span></span><span><span class="ms">phone_iphone</span>iOS 16 и новее</span></div>
           <a class="btn outlined lg block disabled" data-file="ios" href="#"><span class="ms">schedule</span><span>Скоро</span></a>
         </article>
-        <article class="dl-card soon reveal">
-          <span class="dl-ic cookie soon-ic"><span class="ms fill">android</span></span>
+        <article class="dl-card soon reveal" id="androidCard">
+          <span class="dl-ic cookie soon-ic android-ic"><span class="ms fill">android</span></span>
           <h3>Android</h3>
-          <p>В планах. Аккаунты общие — войдёте тем же номером.</p>
-          <span class="btn outlined lg block disabled"><span class="ms">schedule</span>Скоро</span>
+          <p data-android-text>Скоро. Аккаунты общие — войдёте тем же номером.</p>
+          <div class="dl-meta" data-android-meta hidden><span><span class="ms">deployed_code</span><span data-size="android">—</span></span><span><span class="ms">smartphone</span>Android 8 и новее</span></div>
+          <a class="btn outlined lg block disabled" data-file="android" href="#"><span class="ms">schedule</span><span>Скоро</span></a>
         </article>
       </div>
       <div class="note reveal" id="dlNote" hidden><span class="ms">info</span><span></span></div>
@@ -354,6 +355,7 @@ MAIL_WEBHOOK_URL=https://script.google.com/…/exec MAIL_WEBHOOK_SECRET=…</cod
         <details class="reveal"><summary>Что будет, если я потеряю доступ к почте?<span class="ms">expand_more</span></summary><p>При включённой двухэтапной проверке без кода с почты войти на новом устройстве не получится. Поэтому выключите защиту заранее (на устройстве, где вы уже вошли), если меняете почту.</p></details>
         <details class="reveal"><summary>Windows ругается на неизвестного издателя<span class="ms">expand_more</span></summary><p>У приложения пока нет платного сертификата цифровой подписи. Нажмите «Подробнее» и «Выполнить в любом случае». Скачивайте MessangeGo только с этого сайта.</p></details>
         <details class="reveal"><summary>Нужно ли что-то настраивать для общения через интернет?<span class="ms">expand_more</span></summary><p>Нет. Приложение по умолчанию подключается к облаку MessangeGo — общаться можно откуда угодно. Если облако долго не использовали, первое подключение может занять до минуты, пока сервер просыпается.</p></details>
+        <details class="reveal"><summary>Как установить на Android?<span class="ms">expand_more</span></summary><p>Скачайте файл <b>.apk</b> на телефоне и откройте его из уведомления или из «Загрузок». Android спросит разрешение устанавливать приложения из этого источника (браузера или «Файлов») — включите его и нажмите «Установить». Обновления ставятся так же, поверх старой версии: чаты и вход сохранятся. Нужен Android 8 или новее.</p></details>
         <details class="reveal"><summary>Как запустить на Linux?<span class="ms">expand_more</span></summary><p><b>AppImage:</b> скачайте файл, откройте его свойства и включите «Разрешить запуск как программу» (или в терминале <code>chmod +x MessangeGo-*.AppImage</code>) — и запускайте двойным щелчком. Если система попросит FUSE, установите пакет <code>libfuse2</code>. <b>.deb</b> (Ubuntu, Debian, Mint): откройте файл в «Центре приложений» или выполните <code>sudo apt install ./MessangeGo-*.deb</code> — MessangeGo появится в меню приложений.</p></details>
         <details class="reveal"><summary>Как установить на iPhone?<span class="ms">expand_more</span></summary><p>Пока приложения нет в App Store, его ставят файлом .ipa: скачайте его во вкладке «Скачать», установите на компьютер программу <b>Sideloadly</b>, подключите iPhone кабелем, перетащите .ipa в окно Sideloadly, войдите своим Apple ID и нажмите Start. На iPhone включите «Настройки → Конфиденциальность и безопасность → Режим разработчика», затем в «Основные → VPN и управление устройством» доверьте своему Apple ID. С бесплатным Apple ID приложение нужно переподписывать раз в 7 дней.</p></details>
         <details class="reveal"><summary>Когда будет версия для Android?<span class="ms">expand_more</span></summary><p>Она в планах. Аккаунты и переписки общие — войдёте тем же номером, и все чаты будут на месте.</p></details>
@@ -372,7 +374,7 @@ MAIL_WEBHOOK_URL=https://script.google.com/…/exec MAIL_WEBHOOK_SECRET=…</cod
   </footer>
 
   <div class="toast" id="toast"></div>
-  <script src="config.js?v=12"></script>
-  <script src="app.js?v=12"></script>
+  <script src="config.js?v=13"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>

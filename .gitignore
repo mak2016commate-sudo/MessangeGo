@@ -9,3 +9,9 @@ data/
 
 # старое видео (заменено на demo-4k.mp4 и demo-1080.mp4)
 website/assets/demo.mp4
+
+# ключ подписи Android — хранится только на этом ПК и в секретах GitHub
+keys/
+*.p12
+*.jks
+*.keystore

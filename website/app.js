@@ -252,6 +252,18 @@
   const setFile = (kind, file) => {
     $$(`[data-file="${kind}"]`).forEach((a) => { a.href = file.url; a.setAttribute('download', file.name); a.dataset.ready = '1'; });
     $$(`[data-size="${kind}"]`).forEach((s) => { s.textContent = fmtSize(file.size); });
+    if (kind === 'android') {
+      const card = $('#androidCard');
+      card.classList.remove('soon');
+      card.classList.add('glow');
+      $('.dl-ic', card).classList.remove('soon-ic');
+      $('[data-android-text]', card).innerHTML = 'Файл .apk для телефонов и планшетов. Откройте его после скачивания — <a href="#faq" data-tab-link="faq"><b>как установить</b></a>.';
+      $('[data-android-meta]', card).hidden = false;
+      const btn = $('[data-file="android"]', card);
+      btn.classList.remove('disabled', 'outlined');
+      btn.classList.add('tonal');
+      btn.innerHTML = '<span class="ms">download</span><span>Скачать .apk</span>';
+    }
     if (kind === 'ios') {
       const card = $('#iosCard');
       card.classList.remove('soon');
@@ -268,6 +280,7 @@
   const kindOf = (name) => (/setup.*\.exe$/i.test(name) ? 'setup' : /portable.*\.exe$/i.test(name) ? 'portable' : /\.ipa$/i.test(name) ? 'ios' : /\.apk$/i.test(name) ? 'android' : /\.appimage$/i.test(name) ? 'linux' : /\.deb$/i.test(name) ? 'deb' : 'other');
   // посетитель с Linux — главная кнопка ведёт на версию для Linux
   const onLinux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+  if (/Android/.test(navigator.userAgent)) $('[data-dl-primary]').forEach((a) => { const t = a.querySelector('span:last-child'); if (t) t.textContent = 'Скачать для Android'; });
   if (onLinux) $$('[data-dl-primary]').forEach((a) => { const t = a.querySelector('span:last-child'); if (t) t.textContent = 'Скачать для Linux'; });
   // Сайт на GitHub Pages (логин.github.io/репозиторий) — файлы берём из GitHub Releases
   let ghRepo = (() => {

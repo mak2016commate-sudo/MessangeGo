@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Фон значка MessangeGo: фиолетовый градиент, как в логотипе -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient android:angle="315" android:startColor="#7F67BE" android:centerColor="#6750A4" android:endColor="#4F378B" android:type="linear" />
+</shape>

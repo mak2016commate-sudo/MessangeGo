@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">MessangeGo</string>
+    <string name="title_activity_main">MessangeGo</string>
+    <string name="package_name">com.messangego.app</string>
+    <string name="custom_url_scheme">com.messangego.app</string>
+</resources>
