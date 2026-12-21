@@ -142,6 +142,14 @@ function grouped(a, b) {
     && b.createdAt - a.createdAt < GROUP_WINDOW && sameDay(a.createdAt, b.createdAt);
 }
 
+/* одна галочка — доставлено, две — собеседник прочитал */
+function ReadTicks({ msg }) {
+  const read = useStore((s) => !msg.pending && !msg.failed && (s.peerReads[msg.channelId] || '') >= msg.id);
+  if (msg.failed) return <Icon name="error" size={14} />;
+  if (msg.pending) return <Icon name="schedule" size={14} />;
+  return <span className={'ticks' + (read ? ' read' : '')} title={read ? 'Прочитано' : 'Доставлено'}><Icon name={read ? 'done_all' : 'done'} size={14} /></span>;
+}
+
 function MessageList({ channel, guild, recipient, composerRef }) {
   const data = useStore((s) => s.messages[channel.id]);
   const loadMessages = useStore((s) => s.loadMessages);
@@ -382,7 +390,7 @@ const Message = memo(function Message({ msg, first, last, guild, composerRef }) 
                   {msg.pinned && <Icon name="keep" filled size={12} />}
                   {msg.editedAt && <span>изм.</span>}
                   {formatTime(msg.createdAt)}
-                  {mine && <Icon name={msg.failed ? 'error' : msg.pending ? 'schedule' : 'done_all'} size={14} />}
+                  {mine && <ReadTicks msg={msg} />}
                 </span>
               </Tip>
             )}

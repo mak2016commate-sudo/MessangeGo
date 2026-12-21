@@ -55,6 +55,15 @@ export function PlusSection() {
     if ((me.plus?.until || 0) > untilRef.current) { untilRef.current = me.plus.until; setWaiting(null); }
   }, [me.plus?.until]);
 
+  const cancelPay = () => s.openDialog('confirm', {
+    title: 'Отменить оплату?', text: 'Код оплаты перестанет действовать. Если вы уже заплатили — не отменяйте: подписка включится сама в течение минуты.',
+    confirm: 'Отменить оплату', danger: true, icon: 'close',
+    onConfirm: async () => {
+      try { await http('/api/plus/cancel', { method: 'POST', body: { paymentId: waiting.paymentId } }); setWaiting(null); s.snack('Оплата отменена — деньги не списаны'); }
+      catch (e) { s.snack(e.message); }
+    },
+  });
+
   const buy = async () => {
     setBusy(true);
     try {
@@ -88,6 +97,7 @@ export function PlusSection() {
                 : 'Ждём оплату на открывшейся странице…'}</span>
               <Button variant="text" onClick={() => window.open(waiting.url, '_blank')}>Открыть снова</Button>
               <Button variant="tonal" loading={checking} onClick={() => check(true)}>Я оплатил</Button>
+              <Button variant="text" icon="close" onClick={cancelPay}>Отменить оплату</Button>
             </div>
           ) : (
             <Button className="ph-btn" icon={active ? 'autorenew' : 'diamond'} loading={busy} disabled={off || !info} onClick={buy}>
