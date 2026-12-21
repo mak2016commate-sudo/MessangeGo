@@ -27,7 +27,7 @@ cat > "$T/profile.plist" <<PLIST
 <key>ApplicationIdentifierPrefix</key><array><string>HUBTEST001</string></array>
 <key>ExpirationDate</key><date>2099-01-01T00:00:00Z</date>
 <key>DeveloperCertificates</key><array><data>$CERT</data></array>
-<key>Entitlements</key><dict><key>application-identifier</key><string>HUBTEST001.*</string><key>com.apple.developer.team-identifier</key><string>HUBTEST001</string><key>get-task-allow</key><false/></dict>
+<key>Entitlements</key><dict><key>application-identifier</key><string>HUBTEST001.*</string><key>com.apple.developer.team-identifier</key><string>HUBTEST001</string><key>get-task-allow</key><false/><key>beta-reports-active</key><true/><key>keychain-access-groups</key><array><string>HUBTEST001.*</string><string>com.apple.token</string></array></dict>
 </dict></plist>
 PLIST
 "$SSL" cms -sign -binary -nodetach -noindef -outform DER -signer "$T/cert.pem" -inkey "$T/key.pem" -in "$T/profile.plist" -out "$T/test.mobileprovision"
@@ -54,7 +54,7 @@ AA=$(ls -d "$T"/apple/Payload/*.app); cp "$T/test.mobileprovision" "$AA/embedded
 cat > "$T/ent.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict><key>application-identifier</key><string>$APPID</string><key>com.apple.developer.team-identifier</key><string>HUBTEST001</string><key>get-task-allow</key><false/></dict></plist>
+<plist version="1.0"><dict><key>application-identifier</key><string>$APPID</string><key>com.apple.developer.team-identifier</key><string>HUBTEST001</string><key>get-task-allow</key><false/><key>beta-reports-active</key><true/><key>keychain-access-groups</key><array><string>$APPID</string><string>com.apple.token</string></array></dict></plist>
 PLIST
 KC="$T/test.keychain-db"
 { security create-keychain -p t "$KC" && security unlock-keychain -p t "$KC" && security import "$T/legacy.p12" -k "$KC" -P 1 -T /usr/bin/codesign \
@@ -75,6 +75,12 @@ for f in modern legacy; do
   grep -q "TeamIdentifier=HUBTEST001" "$T/info.txt" || bad "$f: не та команда"
   python3 -I Tests/verify.py "$APP" "$SSL" "$APPID" > "$T/own.txt" 2>&1 || bad "$f: сверка подписи не прошла"
   echo "::notice::$f сверка: $(one "$T/own.txt")"
+  # права и флаги должны совпасть с подписью Apple до байта
+  for k in 'der=[0-9a-f]*' 'exec=[0-9a-f]*' 'cd0: v[0-9a-f]* flags=[0-9a-f]* hash=[0-9]* special=[0-9]*'; do
+    A=$(grep -o "$k" "$T/apple.txt" || true); O=$(grep -o "$k" "$T/own.txt" || true)
+    [ -n "$A" ] || bad "образец Apple не получился ($k)"
+    [ "$A" = "$O" ] || bad "$f: отличается от подписи Apple: $O вместо $A"
+  done
   echo "::notice::$f codesign: $(one "$T/info.txt")"
   RC=0; codesign -d --entitlements - --xml "$APP" > "$T/cs.xml" 2> "$T/cs.err" || RC=$?
   grep -q "HUBTEST001" "$T/cs.xml" || bad "$f: codesign не показал права (код $RC): $(tr '\n' ' ' < "$T/cs.err" | head -c 300) / $(tr -d '\0' < "$T/cs.xml" | tr '\n' ' ' | head -c 200)"

@@ -132,7 +132,7 @@ public enum HubSign {
 
         stage("sign")
         let executables = executableFiles(in: app)
-        // removeProvision: false — положить профиль в приложение и учесть его в подписи (в библиотеке это чинит Vendor-правка, см. hub-ios.yml).
+        // removeProvision: false — положить профиль в приложение и учесть его в подписи (так библиотека работает после zsign-fixes.cjs).
         // completion обязателен: библиотека вызывает его без проверки, без него приложение вылетает.
         let ok = try Zsign.sign(
             appPath: app.path,
