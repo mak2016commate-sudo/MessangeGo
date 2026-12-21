@@ -11,7 +11,8 @@ import { UserName } from '../components/plus.jsx';
 import { RoomIcon } from './Main.jsx';
 import { roomParts } from '../lib/rooms.js';
 import { accentFor } from '../lib/theme.js';
-import { useVoice, joinVoice, leaveVoice, toggleMute } from '../lib/voice.js';
+import { useVoice, joinVoice, leaveVoice, toggleMute, toggleCamera } from '../lib/voice.js';
+import { personActions, toggleBlock } from '../lib/chatActions.js';
 import { VoiceButton, CircleButton, VoiceMessage, CircleMessage } from './Media.jsx';
 import { playSound } from '../lib/sounds.js';
 import { dustAway, wipeAway } from '../lib/vanish.js';
@@ -78,16 +79,23 @@ export function ChatView({ channel, guild }) {
           </div>
         ) : <IconButton icon="search" tip="Поиск" onClick={() => setSearch({ query: '', results: null, open: true })} />}
         {isDm && <DmCallButton channel={channel} />}
+        {isDm && <DmVideoButton channel={channel} />}
         <IconButton icon="keep" tip="Закреплённые" onClick={(e) => setPinsAnchor(e.currentTarget.getBoundingClientRect())} />
         <IconButton icon={isDm ? 'person' : 'group'} filled={s.showMembers} tip={isDm ? 'О собеседнике' : 'Участники'} className={s.showMembers ? 'selected' : ''} onClick={s.toggleMembers} />
+        {isDm && recipient && <IconButton icon="more_vert" tip="Ещё" onClick={(e) => useMenu.getState().open(e, personActions(recipient.id, channel), { alignRight: true })} />}
       </div>
       {isDm && <DmCallBar channel={channel} />}
       {!isDm && channel.topic && <div className="topic-strip body-s"><Icon name="info" size={16} />{channel.topic}</div>}
-      <div className="chat-body">
+      <div className={"chat-body" + (s.settings.chatPattern !== false ? " pattern" : "")}>
         <MessageList channel={channel} guild={guild} recipient={recipient} composerRef={composerRef} />
         {search?.results && <SearchResults results={search.results} query={search.query} onClose={() => setSearch(null)} />}
       </div>
-      <Composer channel={channel} guild={guild} placeholder={isDm ? 'Напишите сообщение…' : `Написать в «${title}»`} ref={composerRef} />
+      {isDm && recipient && s.blocked[recipient.id] ? (
+        <div className="blocked-bar">
+          <Icon name="block" /><span className="body-m grow">Вы заблокировали {recipient.displayName}. Этот человек не может писать и звонить вам.</span>
+          <Button variant="tonal" icon="lock_open" onClick={() => toggleBlock(recipient.id)}>Разблокировать</Button>
+        </div>
+      ) : <Composer channel={channel} guild={guild} placeholder={isDm ? 'Напишите сообщение…' : `Написать в «${title}»`} ref={composerRef} />}
       {dragging && (
         <div className="drop-overlay"
           onDragLeave={(e) => { if (e.currentTarget === e.target) setDragging(false); }}
@@ -110,29 +118,78 @@ function DmCallButton({ channel }) {
   return <IconButton icon={inCall ? 'call_end' : 'call'} variant={inCall ? 'danger' : ''} tip={inCall ? 'Завершить звонок' : 'Позвонить'} onClick={() => (inCall ? leaveVoice() : joinVoice(channel.id))} />;
 }
 
+function DmVideoButton({ channel }) {
+  const inCall = useVoice((v) => v.channelId === channel.id);
+  const camera = useVoice((v) => v.camera);
+  return <IconButton icon="videocam" filled={inCall && camera} className={inCall && camera ? 'selected' : ''} tip={inCall ? (camera ? 'Выключить камеру' : 'Включить камеру') : 'Видеозвонок'}
+    onClick={() => (inCall ? toggleCamera() : joinVoice(channel.id, { video: true }))} />;
+}
+
+/* видео: поток в <video>; звук идёт отдельно, поэтому здесь без звука */
+function VideoTile({ stream, mirror, className = '' }) {
+  const ref = useRef();
+  useEffect(() => { const el = ref.current; if (el && el.srcObject !== stream) { el.srcObject = stream; el.play?.().catch(() => {}); } }, [stream]);
+  return <video ref={ref} className={'vtile ' + (mirror ? 'mirror ' : '') + className} autoPlay playsInline muted />;
+}
+
+function VideoStage({ channel, members }) {
+  const users = useStore((s) => s.users);
+  const meId = useStore((s) => s.me.id);
+  const localVideo = useVoice((v) => v.localVideo);
+  const videos = useVoice((v) => v.videos);
+  const [big, setBig] = useState(false);
+  const remote = members.filter((m) => m.userId !== meId && m.video && videos[m.userId]);
+  if (!remote.length && !localVideo) return null;
+  return (
+    <div className={'video-stage' + (big ? ' big' : '')}>
+      {remote.length ? remote.map((m) => (
+        <div key={m.userId} className="vs-main"><VideoTile stream={videos[m.userId]} /><span className="vs-name">{users[m.userId]?.displayName}</span></div>
+      )) : (
+        <div className="vs-main vs-wait">
+          <Avatar user={users[members.find((m) => m.userId !== meId)?.userId]} size={88} deco={false} />
+          <span className="body-m">{members.length > 1 ? 'Камера собеседника выключена' : 'Ждём ответа…'}</span>
+        </div>
+      )}
+      {localVideo && <div className="vs-self"><VideoTile stream={localVideo} mirror /></div>}
+      <IconButton icon={big ? 'close_fullscreen' : 'open_in_full'} className="vs-size" tip={big ? 'Уменьшить' : 'Крупнее'} onClick={() => setBig(!big)} />
+    </div>
+  );
+}
+
 function DmCallBar({ channel }) {
   const members = useStore((s) => s.voice[channel.id] || EMPTY);
   const users = useStore((s) => s.users);
   const inCall = useVoice((v) => v.channelId === channel.id);
   const speaking = useVoice((v) => v.speaking);
   const muted = useVoice((v) => v.muted);
+  const camera = useVoice((v) => v.camera);
   if (!members.length) return null;
+  const withVideo = members.some((m) => m.video);
   return (
+    <>
+    {inCall && <VideoStage channel={channel} members={members} />}
     <div className="call-card">
       <div className="cc-people">
         {members.map((m) => <div key={m.userId} className={'cc-person shape-cookie' + (speaking[m.userId] && !m.muted ? ' talking' : '')}><Avatar user={users[m.userId]} size={50} className="shape-cookie" deco={false} /></div>)}
       </div>
       <div className="grow">
-        <div className="title-m">{inCall ? (members.length > 1 ? 'Идёт звонок' : 'Вызываем собеседника…') : `${users[members[0].userId]?.displayName} звонит`}</div>
+        <div className="title-m">{inCall ? (members.length > 1 ? (withVideo ? 'Идёт видеозвонок' : 'Идёт звонок') : 'Вызываем собеседника…') : `${users[members[0].userId]?.displayName} ${withVideo ? 'звонит по видео' : 'звонит'}`}</div>
         <div className="body-s">{members.length} {plural(members.length, 'участник', 'участника', 'участников')}</div>
       </div>
       {inCall ? (
         <>
           <IconButton icon={muted ? 'mic_off' : 'mic'} variant={muted ? 'danger' : 'tonal'} onClick={toggleMute} tip="Микрофон" />
+          <IconButton icon={camera ? 'videocam' : 'videocam_off'} variant={camera ? 'tonal' : ''} onClick={() => toggleCamera()} tip={camera ? 'Выключить камеру' : 'Включить камеру'} />
           <Button variant="danger" icon="call_end" onClick={leaveVoice}>Завершить</Button>
         </>
-      ) : <Button icon="call" onClick={() => joinVoice(channel.id)}>Ответить</Button>}
+      ) : (
+        <>
+          <Button variant="tonal" icon="videocam" onClick={() => joinVoice(channel.id, { video: true })}>С видео</Button>
+          <Button icon="call" onClick={() => joinVoice(channel.id)}>Ответить</Button>
+        </>
+      )}
     </div>
+    </>
   );
 }
 

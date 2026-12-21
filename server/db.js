@@ -172,6 +172,17 @@ export function openDb(dataDir, { onWrite } = {}) {
     if (!userCols.has(c)) db.exec(`ALTER TABLE users ADD COLUMN ${c} ${t}`);
   }
 
+  // 1.4.1: архив и «удалить чат у себя» для личных чатов, чёрный список
+  const dmCols = new Set(db.prepare('PRAGMA table_info(dm_members)').all().map((c) => c.name));
+  if (!dmCols.has('archived')) db.exec('ALTER TABLE dm_members ADD COLUMN archived INTEGER DEFAULT 0');
+  if (!dmCols.has('hidden')) db.exec('ALTER TABLE dm_members ADD COLUMN hidden INTEGER DEFAULT 0');
+  db.exec(`CREATE TABLE IF NOT EXISTS blocks (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    blocked_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (user_id, blocked_id)
+  )`);
+
   const cache = new Map();
   /** Prepared statement cache: q(sql).get/all/run */
   const q = (sql) => {

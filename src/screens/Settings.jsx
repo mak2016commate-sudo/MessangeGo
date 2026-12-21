@@ -472,6 +472,10 @@ function AppearanceSection() {
         </div>
       </div>
 
+      <Row icon="texture" title="Узор на фоне чата" text="Лёгкие рисунки за сообщениями — в цвете оформления">
+        <Switch checked={st.chatPattern !== false} onChange={(v) => s.updateSettings({ chatPattern: v })} />
+      </Row>
+
       <div className="col">
         <div className="label-l muted">Цвет оформления</div>
         <Row icon="wallpaper" title="Цвета из аватара" text="Material You: палитра подбирается по вашему аватару">

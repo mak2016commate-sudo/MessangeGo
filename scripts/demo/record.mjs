@@ -19,7 +19,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const OUT_DIR = path.join(ROOT, 'website', 'assets');
 // Приложение снимаем в 2560×1440 (интерфейс видит 1280×720) — так съёмка успевает 30 кадров/с без пропусков;
 // итоговое видео собирается в 3840×2160, 60 кадров/с.
-const W = 2560, H = 1440, ZOOM = 2;
+const W = 1920, H = 1080, ZOOM = 1.5; // 1920×1080 — меньше памяти; монтаж всё равно в 4K
 const FFMPEG = createRequire(import.meta.url)('ffmpeg-static');
 const PORT = 3290;
 
@@ -64,12 +64,13 @@ async function seed(base) {
     ['+79160000103', 'Lena', 'Лена Ким'],
     ['+79160000104', 'Dima', 'Дима Волков'],
     ['+79160000105', 'Sonya', 'Соня Белова'],
+    ['+79160000106', 'Vera', 'Вера Лебедева'], // не в друзьях — её находим через поиск людей
   ];
   const U = [];
   for (const [ph, un, dn] of people) U.push(await user(ph, un, dn));
   const S = await Promise.all(U.map((u) => sock(u.token)));
   const R = S.map(rpcOf);
-  const [A, M, L, D, So] = R;
+  const [A, M, L, D, So, V] = R;
   const id = (i) => U[i].user.id;
   const say = async (r, ch, content, extra = {}) => { const m = await r('message:send', { channelId: ch, content, ...extra }); await sleep(25); return m; };
 
@@ -113,6 +114,7 @@ async function seed(base) {
 
   const voice = g.channels.find((x) => x.type === 'voice');
 
+
   // голосовое от Максима: синтезированная «речь» (WAV) + волна для пузыря
   const voiceMsg = await (async () => {
     const sr = 16000, sec = 6, n = sr * sec, buf = Buffer.alloc(44 + n * 2);
@@ -133,7 +135,7 @@ async function seed(base) {
     const max = Math.max(...amp);
     return { ...up.files[0], kind: 'voice', duration: sec, waveform: amp.slice(0, 48).map((v) => Math.round(Math.max(0.08, v / max) * 100) / 100) };
   })();
-  return { voiceMsg, token: U[0].token, me: U[0].user, socks: S, rpc: { A, M, L, D, So }, dmM, guild: g, room, voice };
+  return { voiceMsg, token: U[0].token, me: U[0].user, socks: S, rpc: { A, M, L, D, So, V }, dmM, guild: g, room, voice };
 }
 
 /* ───────────────────────── окна ───────────────────────── */
@@ -189,17 +191,19 @@ async function main() {
   const capFile = path.join(work, 'capture.mkv');
   fs.mkdirSync(framesDir);
   const frameTimes = [];
-  let cap = null, fw = 0, fh = 0, dropped = 0, capClosed = false;
+  let cap = null, fw = 0, fh = 0, dropped = 0, capClosed = false, capDone = false;
   const w4 = (w, h) => w * h * 4;
   const startCapture = (w, h) => {
     fw = w; fh = h;
     cap = spawn(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'bgra', '-s', `${w}x${h}`, '-r', '30', '-i', '-',
       '-fps_mode', 'passthrough', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '10', '-pix_fmt', 'yuv444p', capFile], { stdio: ['pipe', 'inherit', 'inherit'] });
-    cap.on('exit', (c) => log('захват: ffmpeg завершился, код', c));
+    cap.on('exit', (c) => { log('захват: ffmpeg завершился, код', c); capDone = true; if (!capClosed) { console.error('[demo] захват кадров прервался (скорее всего, не хватило памяти) — закройте тяжёлые программы и запустите снова'); app.exit(2); } });
     cap.stdin.on('error', (e) => log('захват: ошибка потока', e.message));
   };
   const win = appWindow();
   const wc = win.webContents;
+  wc.setWindowOpenHandler(() => ({ action: 'deny' }));
+  wc.setAudioMuted(true); // звуки приложения при съёмке не нужны — звук собирается отдельно
   wc.on('paint', (e, dirty, image) => {
     const sz = image.getSize();
     if (capClosed) return;
@@ -216,6 +220,7 @@ async function main() {
     localStorage.clear();
     localStorage.setItem('mg.config', ${JSON.stringify(JSON.stringify({ mode: 'remote', url: base }))});
     localStorage.setItem('mg.tokens', ${JSON.stringify(JSON.stringify({ [base]: D.token }))});
+    localStorage.setItem('mg-server-manual', '1'); localStorage.setItem('mg-cloud-default', '1'); // свой временный сервер, не облако
     localStorage.setItem('mg.settings', JSON.stringify({ seed: '#6750A4', mode: 'dark', variant: 'tonal', sounds: false, notifications: false }));
     true`);
   wc.reload();
@@ -226,7 +231,8 @@ async function main() {
   console.log('[demo] кодек:', JSON.stringify(await recReady));
 
   /* ── помощники ── */
-  let cur = { x: 640, y: 420 };
+  let cur = { x: 640, y: 420, hand: false };
+  const handAt = async (p) => wc.executeJavaScript(`(() => { const el = document.elementFromPoint(${p.x}, ${p.y}); return !!el && getComputedStyle(el).cursor.includes('pointer'); })()`).catch(() => false);
   const rect = async (sel, text, nth = 0) => {
     const r = await wc.executeJavaScript(`(() => {
       const all = [...document.querySelectorAll(${JSON.stringify(sel)})].filter((el) => {
@@ -238,12 +244,13 @@ async function main() {
       const b = el.getBoundingClientRect();
       return { x: b.left, y: b.top, w: b.width, h: b.height };
     })()`);
-    if (!r) throw new Error(`Не найден элемент ${sel} «${text || ''}»`);
+    if (!r) { if (process.env.DEMO_DEBUG) fs.writeFileSync(process.env.DEMO_DEBUG, (await wc.capturePage()).toPNG()); throw new Error(`Не найден элемент ${sel} «${text || ''}»`); }
     return r;
   };
   const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
-  const moveTo = async (x, y, ms = 700) => {
+  const moveTo = async (x, y, ms = 700, target = null) => {
     const from = { ...cur };
+    const over = (p) => !!target && p.x >= target.x - 2 && p.x <= target.x + target.w + 2 && p.y >= target.y - 2 && p.y <= target.y + target.h + 2;
     const steps = Math.max(8, Math.round(ms / 16));
     // лёгкая дуга, как у живой руки
     const bend = Math.min(60, Math.hypot(x - from.x, y - from.y) * 0.12);
@@ -252,13 +259,15 @@ async function main() {
       const arc = Math.sin(Math.PI * t) * bend;
       const px = from.x + (x - from.x) * t;
       const py = from.y + (y - from.y) * t - arc;
-      cur = { x: px, y: py };
+      cur = { x: px, y: py, hand: target ? over({ x: px, y: py }) : (i < steps * 0.15 && from.hand) };
       wc.sendInputEvent({ type: 'mouseMove', x: Math.round(px * ZOOM), y: Math.round(py * ZOOM) });
       toRec('cursor', cur);
       await sleep(16);
     }
+    cur = { ...cur, hand: await handAt(cur) };
+    toRec('cursor', cur);
   };
-  const moveToEl = async (sel, text, ms, nth) => { const r = await rect(sel, text, nth); await moveTo(r.x + r.w / 2, r.y + r.h / 2, ms); return r; };
+  const moveToEl = async (sel, text, ms, nth) => { const r = await rect(sel, text, nth); await moveTo(r.x + r.w / 2, r.y + r.h / 2, ms, r); return r; };
   const click = async () => {
     const p = { x: Math.round(cur.x * ZOOM), y: Math.round(cur.y * ZOOM) };
     toRec('click', cur);
@@ -299,6 +308,14 @@ async function main() {
   toRec('sfx', 'whoosh');
   await sleep(900);
 
+  // 0. Новый курсор
+  caption('Фирменный курсор', 'Чёрная стрелка, а над кнопками — рука', 'arrow_selector_tool');
+  await moveTo(700, 330, 900);
+  await sleep(300);
+  for (const t of ['Чаты', 'Сообщества', 'Контакты']) { await moveToEl('.rail-item', t, 650).catch(() => {}); await sleep(380); }
+  await moveTo(760, 420, 800);
+  await sleep(500);
+
   // 1. Чаты
   caption('Чаты', 'Пузыри, ответы и реакции — всё живое', 'chat_bubble');
   await sleep(600);
@@ -317,7 +334,23 @@ async function main() {
   await sleep(250);
   await key('Return');
   toRec('sfx', 'send');
-  await sleep(900);
+  await sleep(500);
+
+  // 1а. Галочки прочтения
+  caption('Галочки прочтения', 'Одна — доставлено, две — собеседник прочитал', 'done_all');
+  {
+    const tk = await rect('.ticks', '', 0).catch(() => null);
+    const all = await wc.executeJavaScript(`[...document.querySelectorAll('.ticks')].map((e) => { const b = e.getBoundingClientRect(); return { x: b.left, y: b.top }; })`);
+    const last = all[all.length - 1] || tk;
+    if (last) { camera(Math.min(last.x - 120, 1000), last.y - 40, 2.1, 1100); await moveTo(last.x + 6, last.y + 30, 900); }
+    await sleep(1900);
+    const lastId = await D.rpc.M('messages:list', { channelId: D.dmM.id }).then((ms) => (ms.messages || ms).slice(-1)[0]?.id).catch(() => null);
+    if (lastId) await D.rpc.M('read', { channelId: D.dmM.id, messageId: lastId }).catch(() => {});
+    toRec('sfx', 'tick');
+    await sleep(2200);
+    camera(640, 360, 1, 1100);
+    await sleep(700);
+  }
   typingAs(D.socks[1], D.dmM.id);
   await sleep(1300);
   await D.rpc.M('message:send', { channelId: D.dmM.id, content: '🔥' });
@@ -339,6 +372,28 @@ async function main() {
   await moveToEl('.send-fab.mic', '', 800).catch(() => {});
   await sleep(900);
   camera(640, 360, 1, 1200);
+
+  // 1в. Поиск людей
+  caption('Поиск людей', 'По @нику или имени — по всему MessangeGo', 'person_search');
+  await clickEl('input[placeholder="Поиск по чатам и людям"]', '', 900);
+  await sleep(300);
+  await type('Вера', 110);
+  await sleep(1500);
+  await clickEl('.people-row', 'Вера', 800).catch(() => {});
+  await sleep(1500);
+  await D.rpc.V('message:send', { channelId: (await D.rpc.V('dm:open', { userId: D.me.id })).id, content: 'Привет! Нашла тебя через поиск 🙂' }).catch(() => {});
+  toRec('sfx', 'pop');
+  await sleep(1600);
+
+  // 1г. Меню чата: архив, блокировка, подарок Plus, удаление; видеозвонок
+  caption('Архив, блокировка и подарок Plus', 'Всё в меню чата — и видеозвонок одной кнопкой', 'more_vert');
+  await moveToEl('.chat-bar button[aria-label="Видеозвонок"]', '', 900).catch(() => {});
+  await sleep(900);
+  await clickEl('.chat-bar button[aria-label="Ещё"]', '', 800).catch(() => {});
+  await sleep(700);
+  for (const t of ['В архив', 'Подарить Plus', 'Заблокировать', 'Удалить чат']) { await moveToEl('.menu button', t, 420).catch(() => {}); await sleep(380); }
+  await key('Escape');
+  await sleep(700);
 
   // 2. Сообщества
   caption('Сообщества', 'Комнаты с эмодзи, роли и приглашения', 'diversity_2');
@@ -397,6 +452,28 @@ async function main() {
   await sleep(1200);
   await moveToEl('.sec-hero', '', 800).catch(() => {});
   await sleep(1800);
+  // 6. Звук звонка
+  caption('Свой звук звонка', 'Мелодия входящего и мягкие гудки при вызове', 'ring_volume');
+  await clickEl('.set-item', 'Уведомления', 800);
+  await sleep(900);
+  await clickEl('button', 'Послушать', 800);
+  toRec('sfx', 'ring');
+  await sleep(3400);
+
+  // 7. Plus и отмена оплаты
+  caption('MessangeGo Plus', 'Крылья, светящийся ник и GIF-аватарка — 200 ₽', 'diamond');
+  await clickEl('.set-item', 'MessangeGo Plus', 800);
+  await sleep(1700);
+  await moveToEl('.ph-btn', '', 900);
+  await sleep(1100);
+  await click();
+  await sleep(1500);
+  caption('Отмена оплаты', 'Передумали — отмените в один клик', 'close');
+  await clickEl('.ph-wait button', 'Отменить оплату', 900);
+  await sleep(1200);
+  await clickEl('.dialog-actions button', 'Отменить оплату', 800);
+  toRec('sfx', 'tick');
+  await sleep(2200);
   await key('Escape');
   await sleep(700);
 
@@ -410,7 +487,7 @@ async function main() {
   log(`задуманная длина ${nominalDuration.toFixed(1)} с, реальная ${duration.toFixed(1)} с`);
   win.webContents.setFrameRate(1);
   capClosed = true;
-  await new Promise((r) => { cap.on('close', r); cap.stdin.end(); });
+  if (!capDone) await new Promise((r) => { cap.on('close', r); cap.stdin.end(); });
   log('раскладываю кадры…');
   await new Promise((r) => spawn(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-i', capFile, '-fps_mode', 'passthrough', '-q:v', '2', '-start_number', '0',
     path.join(framesDir, '%06d.jpg')], { stdio: 'inherit' }).on('close', r));
@@ -430,7 +507,7 @@ async function main() {
     fs.writeFileSync(audioPath, Buffer.from(buf));
     enc = spawn(FFMPEG, ['-y', '-hide_banner', '-loglevel', 'error',
       '-f', 'image2pipe', '-framerate', '60', '-c:v', 'mjpeg', '-i', '-', '-i', audioPath,
-      '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'slow', '-crf', '22', '-tune', 'animation',
+      '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'medium', '-threads', '4', '-x264-params', 'rc-lookahead=20', '-crf', '21', '-tune', 'animation',
       '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-level', '5.2', '-g', '120', '-keyint_min', '60', '-r', '60',
       '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', '-shortest', out4k], { stdio: ['pipe', 'inherit', 'inherit'] });
   });

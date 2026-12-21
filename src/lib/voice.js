@@ -11,12 +11,16 @@ export const useVoice = create(() => ({
   speaking: {}, // userId -> bool
   error: null,
   ping: null,
+  camera: false,      // моя камера включена
+  localVideo: null,   // MediaStream моей камеры (для превью)
+  videos: {},         // userId -> MediaStream с камеры собеседника
 }));
 
 // Сервер присылает их при входе в эфир: STUN + ретранслятор TURN (если настроен) — чтобы эфир соединялся в любой сети
 let ICE = [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }];
 const peers = new Map(); // userId -> { pc, audio, pending: [], analyser }
 let localStream = null;
+let camTrack = null; // видеодорожка камеры (одна на все соединения)
 let audioCtx = null;
 let meterTimer = null;
 const analysers = new Map(); // userId -> AnalyserNode
@@ -66,8 +70,14 @@ function createPeer(uid, initiator) {
   const entry = { pc, audio: null, pending: [] };
   peers.set(uid, entry);
   localStream?.getTracks().forEach((t) => pc.addTrack(t, localStream));
+  // видео: одна дорожка на соединение, камеру включаем/выключаем через replaceTrack — без пересогласования
+  if (initiator) entry.vt = pc.addTransceiver(camTrack || 'video', { direction: 'sendrecv' });
   pc.onicecandidate = (e) => e.candidate && signal(uid, { candidate: e.candidate.toJSON() });
   pc.ontrack = (e) => {
+    if (e.track.kind === 'video') {
+      useVoice.setState((v) => ({ videos: { ...v.videos, [uid]: new MediaStream([e.track]) } }));
+      return;
+    }
     const stream = e.streams[0] || new MediaStream([e.track]);
     if (!entry.audio) {
       const audio = new Audio();
@@ -101,6 +111,7 @@ function closePeer(uid) {
   if (p.audio) { p.audio.srcObject = null; }
   peers.delete(uid);
   analysers.delete(uid);
+  if (useVoice.getState().videos[uid]) useVoice.setState((v) => { const videos = { ...v.videos }; delete videos[uid]; return { videos }; });
 }
 
 export async function onSignal(from, data) {
@@ -112,6 +123,8 @@ export async function onSignal(from, data) {
         if (p) closePeer(from);
         p = createPeer(from, false);
         await p.pc.setRemoteDescription(data.sdp);
+        const vt = p.pc.getTransceivers().find((t) => t.receiver.track?.kind === 'video');
+        if (vt) { vt.direction = 'sendrecv'; p.vt = vt; if (camTrack) await vt.sender.replaceTrack(camTrack).catch(() => {}); }
         const answer = await p.pc.createAnswer();
         await p.pc.setLocalDescription(answer);
         signal(from, { sdp: p.pc.localDescription.toJSON() });
@@ -142,7 +155,7 @@ export function onVoiceUpdate(channelId, members) {
   lastMembers = members;
 }
 
-export async function joinVoice(channelId) {
+export async function joinVoice(channelId, { video = false } = {}) {
   const st = useVoice.getState();
   if (st.channelId === channelId) return;
   if (st.channelId) await leaveVoice();
@@ -169,6 +182,7 @@ export async function joinVoice(channelId) {
     if (vs.muted || vs.deafened) rpc('voice:state', { muted: vs.muted, deafened: vs.deafened }).catch(() => {});
     useVoice.setState({ connecting: false });
     if (s.sounds) playSound('join');
+    if (video) toggleCamera(true);
   } catch (e) {
     cleanup();
     const msg = e.name === 'NotAllowedError' ? 'Нет доступа к микрофону' : e.name === 'NotFoundError' ? 'Микрофон не найден' : e.message;
@@ -181,11 +195,12 @@ export function cleanup() {
   for (const uid of [...peers.keys()]) closePeer(uid);
   localStream?.getTracks().forEach((t) => t.stop());
   localStream = null;
+  camTrack?.stop(); camTrack = null;
   analysers.clear();
   clearInterval(meterTimer);
   meterTimer = null;
   lastMembers = [];
-  useVoice.setState({ channelId: null, connecting: false, speaking: {} });
+  useVoice.setState({ channelId: null, connecting: false, speaking: {}, camera: false, localVideo: null, videos: {} });
 }
 
 export async function leaveVoice() {
@@ -196,8 +211,36 @@ export async function leaveVoice() {
 }
 
 function pushState() {
-  const { muted, deafened, channelId } = useVoice.getState();
-  if (channelId) rpc('voice:state', { muted, deafened }).catch(() => {});
+  const { muted, deafened, channelId, camera } = useVoice.getState();
+  if (channelId) rpc('voice:state', { muted, deafened, video: camera }).catch(() => {});
+}
+
+/** Камера в звонке: включить/выключить (on — принудительно) */
+export async function toggleCamera(on = !useVoice.getState().camera) {
+  if (!useVoice.getState().channelId) return;
+  if (!on) {
+    camTrack?.stop(); camTrack = null;
+    for (const p of peers.values()) p.vt?.sender.replaceTrack(null).catch(() => {});
+    useVoice.setState({ camera: false, localVideo: null });
+    pushState();
+    return;
+  }
+  try {
+    const s = settings();
+    const cam = await navigator.mediaDevices.getUserMedia({
+      video: { deviceId: s.camId ? { exact: s.camId } : undefined, width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: 'user' },
+    });
+    if (!useVoice.getState().channelId) { cam.getTracks().forEach((t) => t.stop()); return; }
+    camTrack?.stop();
+    camTrack = cam.getVideoTracks()[0];
+    camTrack.onended = () => { if (useVoice.getState().camera) toggleCamera(false); };
+    for (const p of peers.values()) p.vt?.sender.replaceTrack(camTrack).catch(() => {});
+    useVoice.setState({ camera: true, localVideo: cam });
+    pushState();
+  } catch (e) {
+    const msg = e.name === 'NotAllowedError' ? 'Нет доступа к камере' : e.name === 'NotFoundError' ? 'Камера не найдена' : 'Не удалось включить камеру';
+    useStore.getState().snack(msg, { icon: 'videocam_off' });
+  }
 }
 
 export function toggleMute() {

@@ -23,7 +23,7 @@ const EMAIL_CODE_TTL = 10 * 60 * 1000;
 const maskEmail = (e) => { const [n, d] = String(e).split('@'); return (n.length <= 2 ? n[0] + '•' : n.slice(0, 2) + '•'.repeat(Math.min(6, n.length - 2))) + '@' + d; };
 
 export const APP_ID = 'MessangeGo';
-export const SERVER_VERSION = '1.4.0';
+export const SERVER_VERSION = '1.4.1';
 
 const CODE_TTL = 5 * 60 * 1000;
 const RESEND_AFTER = 30 * 1000;
@@ -137,8 +137,12 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
   function dmOut(c, uid) {
     const recipients = q('SELECT user_id FROM dm_members WHERE channel_id = ?').all(c.id).map((r) => r.user_id).filter((id) => id !== uid);
     const last = q('SELECT MAX(id) AS id FROM messages WHERE channel_id = ?').get(c.id);
-    return { ...channelOut(c), recipients, lastMessageId: last?.id || null };
+    const mine = q('SELECT archived FROM dm_members WHERE channel_id = ? AND user_id = ?').get(c.id, uid);
+    return { ...channelOut(c), recipients, lastMessageId: last?.id || null, archived: !!mine?.archived };
   }
+  // чёрный список: a заблокировал b
+  const blocked = (a, b) => !!q('SELECT 1 FROM blocks WHERE user_id = ? AND blocked_id = ?').get(a, b);
+  const dmPeer = (ch, uid) => q('SELECT user_id FROM dm_members WHERE channel_id = ? AND user_id != ?').get(ch.id, uid)?.user_id;
 
   // ───────────────────────── access helpers ─────────────────────────
   function canAccess(uid, ch) {
@@ -174,7 +178,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     const st = q('SELECT status FROM users WHERE id = ?').get(uid)?.status || 'online';
     return st === 'invisible' ? 'offline' : st;
   };
-  const voiceMembers = (cid) => [...(voice.get(cid) || new Map())].map(([userId, v]) => ({ userId, muted: v.muted, deafened: v.deafened }));
+  const voiceMembers = (cid) => [...(voice.get(cid) || new Map())].map(([userId, v]) => ({ userId, muted: v.muted, deafened: v.deafened, video: !!v.video }));
 
   // ───────────────────────── HTTP ─────────────────────────
   const app = express();
@@ -523,7 +527,8 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
   function buildReady(uid) {
     const me = getUser(uid);
     const guilds = q('SELECT g.* FROM guilds g JOIN guild_members m ON m.guild_id = g.id WHERE m.user_id = ? ORDER BY m.joined_at').all(uid).map(guildOut);
-    const dms = q(`SELECT c.* FROM channels c JOIN dm_members d ON d.channel_id = c.id WHERE d.user_id = ?`).all(uid).map((c) => dmOut(c, uid));
+    const dms = q(`SELECT c.* FROM channels c JOIN dm_members d ON d.channel_id = c.id WHERE d.user_id = ? AND COALESCE(d.hidden, 0) = 0`).all(uid).map((c) => dmOut(c, uid));
+    const blockedIds = q('SELECT blocked_id FROM blocks WHERE user_id = ?').all(uid).map((r) => r.blocked_id);
     const friends = q(`SELECT * FROM friends WHERE requester_id = ? OR addressee_id = ?`).all(uid, uid).map((f) => {
       const other = f.requester_id === uid ? f.addressee_id : f.requester_id;
       return { userId: other, status: f.status === 'accepted' ? 'accepted' : (f.requester_id === uid ? 'outgoing' : 'incoming'), since: f.created_at };
@@ -555,7 +560,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     }
     const voiceStates = {};
     for (const g of guilds) for (const c of g.channels) if (voice.get(c.id)?.size) voiceStates[c.id] = voiceMembers(c.id);
-    return { me: privateUser(me), users, presence, guilds, dms, friends, lastMessages, previews, unreadCounts, readStates, peerReads, voice: voiceStates, smsMode: phoneMode(), mailMode: mailer.mode };
+    return { me: privateUser(me), users, presence, guilds, dms, blocked: blockedIds, friends, lastMessages, previews, unreadCounts, readStates, peerReads, voice: voiceStates, smsMode: phoneMode(), mailMode: mailer.mode };
   }
 
   function sendGuildToUser(uid, gid) {
@@ -933,6 +938,12 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
         const r = q('SELECT channel_id FROM messages WHERE id = ?').get(p.replyTo);
         if (r?.channel_id === ch.id) replyTo = p.replyTo;
       }
+      if (!ch.guild_id) {
+        const peer = dmPeer(ch, uid);
+        if (peer && blocked(uid, peer)) fail('Вы заблокировали этого человека. Разблокируйте, чтобы написать');
+        if (peer && blocked(peer, uid)) fail('Сообщение не доставлено: человек ограничил круг тех, кто может ему писать');
+        q('UPDATE dm_members SET hidden = 0 WHERE channel_id = ?').run(ch.id); // удалённый чат вернётся с новым сообщением
+      }
       const msg = insertMessage(ch.id, uid, content.trim(), { replyTo, attachments });
       msg.nonce = p.nonce;
       q(`INSERT INTO read_states (user_id, channel_id, last_read_id) VALUES (?, ?, ?) ON CONFLICT(user_id, channel_id) DO UPDATE SET last_read_id = excluded.last_read_id`).run(uid, ch.id, msg.id);
@@ -1035,9 +1046,42 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
         });
         c = getChannel(id);
       }
+      q('UPDATE dm_members SET hidden = 0 WHERE channel_id = ? AND user_id = ?').run(c.id, uid);
       const out = dmOut(c, uid);
       io.to('u:' + uid).emit('dm:create', { channel: out, users: { [userId]: publicUser(getUser(userId)) }, presence: { [userId]: presenceOf(userId) } });
       return out;
+    });
+
+    // ── архив, удаление чата у себя, чёрный список ──
+    on('dm:archive', ({ channelId, archived }) => {
+      const ch = requireChannel(uid, channelId);
+      if (ch.guild_id) fail('Архив — только для личных чатов');
+      q('UPDATE dm_members SET archived = ? WHERE channel_id = ? AND user_id = ?').run(archived ? 1 : 0, ch.id, uid);
+      const out = dmOut(ch, uid);
+      io.to('u:' + uid).emit('dm:create', { channel: out, users: {}, presence: {} });
+      return out;
+    });
+    on('dm:delete', ({ channelId }) => {
+      const ch = requireChannel(uid, channelId);
+      if (ch.guild_id) fail('Удалить можно только личный чат');
+      tx(() => {
+        // у собеседника переписка остаётся; у вас — пропадает вся история до этого момента
+        q('INSERT OR IGNORE INTO hidden_messages (user_id, message_id) SELECT ?, id FROM messages WHERE channel_id = ?').run(uid, ch.id);
+        q('UPDATE dm_members SET hidden = 1, archived = 0 WHERE channel_id = ? AND user_id = ?').run(ch.id, uid);
+      });
+      io.to('u:' + uid).emit('dm:remove', { channelId: ch.id });
+      return { ok: true };
+    });
+    on('user:block', ({ userId, blocked: on }) => {
+      if (!userId || userId === uid) fail('Нельзя заблокировать самого себя');
+      if (!getUser(userId)) fail('Пользователь не найден');
+      if (on) {
+        q('INSERT OR IGNORE INTO blocks (user_id, blocked_id, created_at) VALUES (?, ?, ?)').run(uid, userId, now());
+        q('DELETE FROM friends WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)').run(uid, userId, userId, uid);
+        friendNotify(uid, userId);
+      } else q('DELETE FROM blocks WHERE user_id = ? AND blocked_id = ?').run(uid, userId);
+      io.to('u:' + uid).emit('block:update', { userId, blocked: !!on });
+      return { ok: true };
     });
 
     // ── друзья ──
@@ -1065,6 +1109,8 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
       const target = userId ? getUser(userId) : q('SELECT * FROM users WHERE username = ?').get(String(username || '').toLowerCase().replace(/^@/, '').trim());
       if (!target) fail('Пользователь с таким именем не найден');
       if (target.id === uid) fail('Нельзя добавить в контакты самого себя');
+      if (blocked(uid, target.id)) fail('Вы заблокировали этого человека. Сначала разблокируйте');
+      if (blocked(target.id, uid)) fail('Не удалось отправить заявку');
       const ex = q('SELECT * FROM friends WHERE (requester_id = ? AND addressee_id = ?) OR (requester_id = ? AND addressee_id = ?)').get(uid, target.id, target.id, uid);
       if (ex?.status === 'accepted') fail('Этот человек уже в ваших контактах');
       if (ex && ex.requester_id === uid) fail('Заявка уже отправлена');
@@ -1091,10 +1137,11 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     on('voice:join', async ({ channelId }) => {
       const ch = requireChannel(uid, channelId);
       if (ch.type !== 'voice' && ch.type !== 'dm') fail('Это не голосовая комната');
+      if (ch.type === 'dm') { const peer = dmPeer(ch, uid); if (peer && (blocked(uid, peer) || blocked(peer, uid))) fail('Звонок недоступен: один из вас в чёрном списке'); }
       leaveVoice(uid);
       if (!voice.has(ch.id)) voice.set(ch.id, new Map());
       const peers = [...voice.get(ch.id).keys()];
-      voice.get(ch.id).set(uid, { socketId: socket.id, muted: false, deafened: false });
+      voice.get(ch.id).set(uid, { socketId: socket.id, muted: false, deafened: false, video: false });
       userVoice.set(uid, ch.id);
       io.to(roomsForChannel(ch)).emit('voice:update', { channelId: ch.id, members: voiceMembers(ch.id) });
       return { peers, iceServers: await ice.get() };
@@ -1102,11 +1149,11 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
 
     on('voice:leave', () => { leaveVoice(uid, socket.id); return { ok: true }; });
 
-    on('voice:state', ({ muted, deafened }) => {
+    on('voice:state', ({ muted, deafened, video }) => {
       const cid = userVoice.get(uid);
       const st = cid && voice.get(cid)?.get(uid);
       if (!st) return { ok: false };
-      st.muted = !!muted; st.deafened = !!deafened;
+      st.muted = !!muted; st.deafened = !!deafened; if (video !== undefined) st.video = !!video;
       io.to(roomsForChannel(getChannel(cid))).emit('voice:update', { channelId: cid, members: voiceMembers(cid) });
       return { ok: true };
     });

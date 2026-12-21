@@ -11,6 +11,7 @@ import { countryByCode } from '../lib/countries.js';
 import { UserName, PlusFrame } from '../components/plus.jsx';
 import { PeopleResults } from '../components/people.jsx';
 import { usePhone, PhoneBack } from '../lib/phone.jsx';
+import { personActions } from '../lib/chatActions.js';
 
 const EMPTY = [];
 const ROLE_ORDER = { owner: 0, admin: 1, member: 2 };
@@ -263,7 +264,9 @@ function ChatsPane() {
   const dms = useMemo(() => Object.values(s.dms)
     .filter((d) => d.lastMessageId || s.previews[d.id] || d.id === s.view.channelId)
     .sort((a, b) => ((s.previews[b.id]?.id || b.id) > (s.previews[a.id]?.id || a.id) ? 1 : -1)), [s.dms, s.previews, s.view.channelId]);
+  const archivedCount = dms.filter((d) => d.archived).length;
   const list = dms.filter((d) => {
+    if (!!d.archived !== (filter === 'archive')) return false;
     const u = s.users[d.recipients?.[0]];
     if (q && !(u && (u.displayName.toLowerCase().includes(q.toLowerCase()) || u.username.toLowerCase().includes(q.toLowerCase())))) return false;
     if (filter === 'unread') return s.unreadCounts[d.id] > 0;
@@ -283,12 +286,23 @@ function ChatsPane() {
         ))}
       </div>
       <div className="conv-list">
+        {filter === 'archive' ? (
+          <button className="conv-row archive-row state" onClick={() => setFilter('all')}>
+            <span className="ar-ic"><Icon name="arrow_back" /></span><span className="title-s grow">Архив</span><span className="body-s muted">{archivedCount}</span>
+          </button>
+        ) : archivedCount > 0 && !q && (
+          <button className="conv-row archive-row state" onClick={() => setFilter('archive')}>
+            <span className="ar-ic"><Icon name="archive" /></span>
+            <span className="grow conv-text"><span className="title-s">Архив</span><span className="body-s muted ellipsis">{archivedCount} {plural(archivedCount, 'чат', 'чата', 'чатов')}</span></span>
+            {dms.some((d) => d.archived && s.unreadCounts[d.id]) && <span className="count-badge muted-badge">{dms.filter((d) => d.archived && s.unreadCounts[d.id]).length}</span>}
+          </button>
+        )}
         {list.map((d) => <ConversationRow key={d.id} dm={d} />)}
         <PeopleResults q={q} exclude={list.map((d) => d.recipients?.[0])} onPick={(u) => { s.openDm(u.id); setQ(''); }} />
-        {!list.length && (
+        {!list.length && !(filter === 'all' && archivedCount && !q) && (
           <div className="pane-empty">
             <div className="pe-art shape-cookie"><Icon name={q || filter !== 'all' ? 'search_off' : 'forum'} filled /></div>
-            <div className="title-m">{q ? 'Таких чатов нет' : filter !== 'all' ? 'Ничего не найдено' : 'Пока нет чатов'}</div>
+            <div className="title-m">{q ? 'Таких чатов нет' : filter === 'archive' ? 'Архив пуст' : filter !== 'all' ? 'Ничего не найдено' : 'Пока нет чатов'}</div>
             <div className="body-m muted">{q ? 'Если человек есть в MessangeGo, он появится выше — ищите по нику или имени (от 2 букв).' : filter !== 'all' ? 'Попробуйте другой фильтр.' : 'Начните разговор с кем-нибудь из контактов.'}</div>
             {!q && filter === 'all' && <Button variant="tonal" icon="edit_square" onClick={() => s.openDialog('newDm')}>Новый чат</Button>}
           </div>
@@ -310,9 +324,11 @@ function ConversationRow({ dm }) {
   const users = useStore((s) => s.users);
   const inCall = useStore((s) => (s.voice[dm.id] || EMPTY).length > 0);
   const goHome = useStore((s) => s.goHome);
+  const openMenu = useMenu((m) => m.open);
   const typers = typingOthers(typing, meId);
   return (
-    <button className={`conv-row state ${selected ? 'selected' : ''} ${unread ? 'unread' : ''}`} onClick={() => { goHome(dm.id); localStorage.setItem('mg.lastDm', JSON.stringify(dm.id)); }}>
+    <button className={`conv-row state ${selected ? 'selected' : ''} ${unread ? 'unread' : ''}`} onClick={() => { goHome(dm.id); localStorage.setItem('mg.lastDm', JSON.stringify(dm.id)); }}
+      onContextMenu={(e) => { e.preventDefault(); openMenu(e, personActions(uid, dm)); }}>
       <Avatar user={u} size={52} presence={p} />
       <div className="grow conv-text">
         <div className="row conv-top">
@@ -668,6 +684,7 @@ export function memberMenu(e, guild, userId) {
     (isOwner && !isSelf && target?.role === 'member') && { icon: 'shield_person', label: 'Сделать модератором', onClick: () => rpc('guild:setRole', { guildId: guild.id, userId, role: 'admin' }).catch((er) => s.snack(er.message)) },
     (isOwner && !isSelf && target?.role === 'admin') && { icon: 'remove_moderator', label: 'Снять модератора', onClick: () => rpc('guild:setRole', { guildId: guild.id, userId, role: 'member' }).catch((er) => s.snack(er.message)) },
     (isOwner && !isSelf) && { icon: 'workspace_premium', label: 'Передать сообщество', onClick: () => s.openDialog('confirm', { title: 'Передать сообщество?', text: `${s.users[userId]?.displayName} станет владельцем «${guild.name}», а вы — модератором.`, confirm: 'Передать', icon: 'workspace_premium', onConfirm: () => rpc('guild:setRole', { guildId: guild.id, userId, role: 'owner' }) }) },
+    ...(!isSelf ? ['sep', ...personActions(userId, Object.values(s.dms).find((d) => d.recipients?.[0] === userId)).filter((x) => x !== 'sep')] : []),
     canKick && { icon: 'person_remove', label: 'Исключить', danger: true, onClick: () => s.openDialog('confirm', { title: `Исключить ${s.users[userId]?.displayName}?`, text: 'Человек сможет вернуться по новому приглашению.', confirm: 'Исключить', danger: true, icon: 'person_remove', onConfirm: () => rpc('guild:kick', { guildId: guild.id, userId }) }) },
   ]);
 }

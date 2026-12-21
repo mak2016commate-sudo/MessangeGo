@@ -267,8 +267,10 @@ kbd { font-family: var(--font-mono); font-size: 0.75rem; padding: 2px 8px; borde
   margin: 8px 12px 4px 4px;
   padding: 8px 8px 8px 10px;
   border-radius: 28px;
-  background: var(--md-sys-color-inverse-surface);
-  color: var(--md-sys-color-inverse-on-surface);
+  /* не «инверсный» цвет (на тёмной теме он был белым) — тёмная плашка в цвет темы с зелёным оттенком звонка */
+  background: linear-gradient(120deg, color-mix(in srgb, var(--presence-online) 22%, var(--md-sys-color-surface-container-high)), var(--md-sys-color-surface-container-high) 85%);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid color-mix(in srgb, var(--presence-online) 28%, transparent);
   box-shadow: var(--elev-2);
   flex-shrink: 0;
   animation: panel-up 450ms var(--ease-spring);
@@ -276,7 +278,7 @@ kbd { font-family: var(--font-mono); font-size: 0.75rem; padding: 2px 8px; borde
 @keyframes panel-up { from { opacity: 0; transform: translateY(24px) scale(0.96); } }
 .vd-main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-align: left; color: inherit; }
 .vd-main > span:last-child { display: flex; flex-direction: column; }
-.vd-status { color: var(--md-sys-color-inverse-primary); }
+.vd-status { color: var(--md-sys-color-primary); }
 .vd-where { opacity: 0.8; }
 .vd-wave { width: 40px; height: 40px; border-radius: 14px; display: flex; align-items: center; justify-content: center; gap: 3px; background: var(--presence-online); flex-shrink: 0; }
 .vd-wave i { width: 4px; height: 16px; border-radius: 2px; background: #fff; animation: wave 1s infinite ease-in-out; }
@@ -286,7 +288,7 @@ kbd { font-family: var(--font-mono); font-size: 0.75rem; padding: 2px 8px; borde
 .vd-wave.connecting { background: var(--presence-idle); }
 .vd-wave.connecting i { animation-duration: 0.5s; }
 @keyframes wave { 50% { transform: scaleY(0.4); } }
-.voice-dock .icon-btn.tonal { background: color-mix(in srgb, var(--md-sys-color-inverse-on-surface) 16%, transparent); color: var(--md-sys-color-inverse-on-surface); }
+.voice-dock .icon-btn.tonal { background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface); }
 
 /* ═════════════════════════ Сообщества ═════════════════════════ */
 .space-cards { display: flex; flex-direction: column; gap: 8px; padding: 0 2px; }
@@ -1409,3 +1411,31 @@ a, summary, label[for], select, [role='button'], .clickable { cursor: var(--cur-
 .plus-hero .ph-btn { transition: transform 200ms cubic-bezier(.34,1.56,.64,1), box-shadow 200ms; }
 .plus-hero .ph-btn:not(:disabled):hover { transform: translateY(-2px) scale(1.03); box-shadow: 0 10px 30px -6px rgb(255 160 220 / .95); }
 .plus-hero .ph-btn:not(:disabled):active { transform: scale(.98); }
+
+/* Узор на фоне чата (свой рисунок, src/assets/chat-pattern.svg) — в цвете темы, почти прозрачный; выключается в «Оформлении» */
+.chat-body.pattern::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: var(--md-sys-color-primary); opacity: 0.075;
+  -webkit-mask: url('../assets/chat-pattern.svg') 0 0 / 280px 280px repeat; mask: url('../assets/chat-pattern.svg') 0 0 / 280px 280px repeat; }
+[data-theme='light'] .chat-body.pattern::before { opacity: 0.1; }
+.chat-body.pattern > .messages { position: relative; }
+
+/* ── Видеозвонок ── */
+.video-stage { position: relative; margin: 0 16px 8px; height: 300px; border-radius: 28px; overflow: hidden; background: #0d0b11; flex-shrink: 0; animation: panel-up 400ms var(--ease-spring); transition: height 380ms var(--ease-emph-decel); }
+.video-stage.big { height: min(62vh, 640px); }
+.vs-main { position: absolute; inset: 0; display: grid; place-items: center; }
+.vs-main .vtile { width: 100%; height: 100%; object-fit: cover; }
+.vs-wait { display: flex; flex-direction: column; gap: 12px; color: #E6E0E9; }
+.vs-name { position: absolute; left: 14px; bottom: 12px; padding: 4px 12px; border-radius: var(--shape-full); background: rgb(0 0 0 / .45); color: #fff; font-size: 0.8125rem; font-weight: 600; backdrop-filter: blur(8px); }
+.vs-self { position: absolute; right: 12px; bottom: 12px; width: 26%; max-width: 220px; aspect-ratio: 16 / 10; border-radius: 18px; overflow: hidden; box-shadow: 0 6px 24px rgb(0 0 0 / .5); border: 2px solid rgb(255 255 255 / .18); }
+.vs-self .vtile { width: 100%; height: 100%; object-fit: cover; }
+.vtile.mirror { transform: scaleX(-1); }
+.video-stage .vs-size { position: absolute; top: 10px; right: 10px; background: rgb(0 0 0 / .4); color: #fff; }
+@media (max-width: 700px) { .video-stage { height: 46vh; margin: 0 8px 6px; } .video-stage.big { height: 70vh; } .vs-self { width: 34%; } }
+
+/* ── Чёрный список ── */
+.blocked-bar { display: flex; align-items: center; gap: 12px; margin: 6px 16px 14px; padding: 12px 12px 12px 18px; border-radius: 28px; background: var(--md-sys-color-surface-container-high); color: var(--md-sys-color-on-surface-variant); flex-shrink: 0; }
+
+/* ── Архив чатов ── */
+.archive-row { min-height: 60px; }
+.archive-row .ar-ic { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0; background: var(--md-sys-color-secondary-container); color: var(--md-sys-color-on-secondary-container); }
+.archive-row .conv-text { display: flex; flex-direction: column; min-width: 0; text-align: left; }
+.count-badge.muted-badge { background: var(--md-sys-color-surface-container-highest); color: var(--md-sys-color-on-surface-variant); }

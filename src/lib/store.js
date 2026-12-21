@@ -6,7 +6,7 @@ import { playSound } from './sounds.js';
 const SETTINGS_KEY = 'mg.settings';
 const defaultSettings = {
   seed: '#6750A4', mode: 'system', variant: 'tonal', fromAvatar: false,
-  notifications: true, sounds: true, ringtone: true, compact: false, fontScale: 1, enterToSend: true,
+  notifications: true, sounds: true, ringtone: true, chatPattern: true, compact: false, fontScale: 1, enterToSend: true,
   micId: '', speakerId: '', noiseSuppression: true,
 };
 function loadSettings() {
@@ -27,6 +27,7 @@ export const useStore = create((set, get) => ({
   guilds: {},
   guildOrder: [],
   dms: {},
+  blocked: {}, // userId -> true: кого вы заблокировали
   friends: {},
   messages: {}, // channelId -> { list, hasMore, loading }
   lastMessages: {},
@@ -267,7 +268,7 @@ function bindSocket(socket, set, get) {
       for (const f of r.friends) friends[f.userId] = f.status;
       set((s) => ({
         phase: 'app', connection: 'connected', me: r.me, users: r.users, presence: r.presence, guilds,
-        guildOrder: r.guilds.map((g) => g.id), dms, friends, lastMessages: r.lastMessages, previews: r.previews || {}, unreadCounts: r.unreadCounts || {}, readStates: r.readStates, peerReads: r.peerReads || {}, voice: r.voice,
+        guildOrder: r.guilds.map((g) => g.id), dms, blocked: Object.fromEntries((r.blocked || []).map((id) => [id, true])), friends, lastMessages: r.lastMessages, previews: r.previews || {}, unreadCounts: r.unreadCounts || {}, readStates: r.readStates, peerReads: r.peerReads || {}, voice: r.voice,
         server: { ...s.server, smsMode: r.smsMode, mailMode: r.mailMode },
         // после переподключения перезагружаем открытые каналы
         messages: Object.fromEntries(Object.entries(s.messages).map(([k, v]) => [k, { ...v, stale: true }])),
@@ -357,6 +358,21 @@ function bindSocket(socket, set, get) {
     dms: { ...s.dms, [channel.id]: { ...s.dms[channel.id], ...channel } },
     users: { ...s.users, ...users }, presence: { ...s.presence, ...presence },
   })));
+
+  socket.on('dm:remove', ({ channelId }) => {
+    set((s) => {
+      const dms = { ...s.dms }; delete dms[channelId];
+      const messages = { ...s.messages }; delete messages[channelId];
+      const previews = { ...s.previews }; delete previews[channelId];
+      const unreadCounts = { ...s.unreadCounts }; delete unreadCounts[channelId];
+      return { dms, messages, previews, unreadCounts };
+    });
+    if (get().view.channelId === channelId) get().goHome(null);
+  });
+  socket.on('block:update', ({ userId, blocked }) => set((s) => {
+    const b = { ...s.blocked }; if (blocked) b[userId] = true; else delete b[userId];
+    return { blocked: b };
+  }));
 
   socket.on('message:new', ({ message, channel, users }) => {
     set((s) => {

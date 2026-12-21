@@ -381,7 +381,9 @@
         $('#plusName').textContent = u.displayName;
         $('#plusUname').textContent = '@' + u.username + (u.plusUntil ? ' · Plus уже до ' + new Date(u.plusUntil).toLocaleDateString('ru-RU') + ' — оплата продлит ещё на 30 дней' : '');
         const av = $('#plusAv'); av.textContent = ''; av.style.backgroundImage = '';
-        if (u.avatar) av.style.backgroundImage = 'url("' + API + u.avatar + '")'; else av.textContent = [...u.displayName.trim()][0]?.toUpperCase() || '?';
+        // сначала буква; фото — только если оно действительно загрузилось (иначе был пустой кружок)
+        av.textContent = [...(u.displayName || u.username || '?').trim()][0]?.toUpperCase() || '?';
+        if (u.avatar) { const im = new Image(); im.onload = () => { av.textContent = ''; av.style.backgroundImage = 'url("' + im.src + '")'; }; im.src = API + u.avatar; }
         $('#plusUser').hidden = false;
         if (u.mode === 'off' || u.ready === false) { $('#plusPay').disabled = true; msg('Оплата скоро заработает — загляните чуть позже', true); }
         else $('#plusPay').disabled = false;
