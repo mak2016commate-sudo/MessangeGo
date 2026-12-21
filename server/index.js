@@ -21,7 +21,7 @@ const EMAIL_CODE_TTL = 10 * 60 * 1000;
 const maskEmail = (e) => { const [n, d] = String(e).split('@'); return (n.length <= 2 ? n[0] + '•' : n.slice(0, 2) + '•'.repeat(Math.min(6, n.length - 2))) + '@' + d; };
 
 export const APP_ID = 'MessangeGo';
-export const SERVER_VERSION = '1.0.0';
+export const SERVER_VERSION = '1.1.0';
 
 const CODE_TTL = 5 * 60 * 1000;
 const RESEND_AFTER = 30 * 1000;

@@ -55,6 +55,7 @@ jobs:
         with:
           tag_name: ${{ github.ref_type == 'tag' && github.ref_name || steps.ver.outputs.tag }}
           name: MessangeGo ${{ github.ref_type == 'tag' && github.ref_name || steps.ver.outputs.tag }}
+          body_path: RELEASE_NOTES.md
           make_latest: true
           overwrite_files: true
           files: out/*

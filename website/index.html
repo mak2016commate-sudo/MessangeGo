@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MessangeGo — мессенджер для своих</title>
-  <meta name="description" content="MessangeGo — быстрый мессенджер в стиле Material 3: чаты, сообщества, голосовой эфир, вход по SMS и двухэтапная проверка через почту.">
+  <meta name="description" content="MessangeGo — бесплатный мессенджер в стиле Material 3: чаты, сообщества, голосовой эфир, голосовые и кружки. Облачный сервер, вход по номеру с кодом в Telegram и защита почтой. Windows и iPhone.">
   <meta name="theme-color" content="#121016">
   <link rel="icon" href="assets/icon.png">
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
   <div class="bg-blobs" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -37,9 +37,9 @@
     <section class="panel" id="home" role="tabpanel">
       <div class="hero">
         <div class="hero-text">
-          <span class="pill reveal"><span class="pulse"></span>Версия <span data-version>1.0.0</span> для Windows уже здесь</span>
+          <span class="pill reveal"><span class="pulse"></span>Новое в <span data-version>1.1.0</span>: облако, коды в Telegram, голосовые и кружки</span>
           <h1 class="reveal">Общайтесь<br><span class="grad">по-своему</span></h1>
-          <p class="lead reveal">Чаты, сообщества с комнатами и голосовой эфир — в мессенджере, который выглядит как ваш телефон на Android. Вход по номеру, защита почтой, сервер можно поднять у себя.</p>
+          <p class="lead reveal">Чаты, сообщества с комнатами, голосовой эфир, голосовые и кружки — в мессенджере, который выглядит как ваш телефон на Android. Работает через облако: установил, ввёл номер, получил код в Telegram — и вы внутри.</p>
           <div class="hero-cta reveal">
             <a class="btn filled lg" href="#download" data-tab-link="download" data-dl-primary>
               <span class="ms">download</span><span>Скачать для Windows</span>
@@ -49,7 +49,7 @@
           <div class="trust reveal">
             <span><span class="ms fill">verified</span>Бесплатно</span>
             <span><span class="ms fill">block</span>Без рекламы</span>
-            <span><span class="ms fill">lock</span>Двухэтапная проверка</span>
+            <span><span class="ms fill">cloud_done</span>Облако без настроек</span>
           </div>
         </div>
 
@@ -84,8 +84,8 @@
             </div>
           </div>
           <div class="float-card fc-code">
-            <span class="ms fill">mark_email_read</span>
-            <div><small>Код с почты</small><b class="code-digits"><i>4</i><i>8</i><i>2</i><i>9</i><i>1</i><i>3</i></b></div>
+            <span class="ms fill">send</span>
+            <div><small>Код в Telegram</small><b class="code-digits"><i>4</i><i>8</i><i>2</i><i>9</i><i>1</i><i>3</i></b></div>
           </div>
           <div class="float-card fc-air">
             <span class="wave"><i></i><i></i><i></i><i></i><i></i></span>
@@ -95,8 +95,8 @@
       </div>
 
       <div class="stats">
-        <div class="stat reveal"><b data-count="6">0</b><span>цифр в коде из SMS — и вы внутри</span></div>
-        <div class="stat reveal"><b data-count="2">0</b><span>шага защиты: телефон и почта</span></div>
+        <div class="stat reveal"><b data-count="6">0</b><span>цифр в коде из Telegram — и вы внутри</span></div>
+        <div class="stat reveal"><b data-count="2">0</b><span>шага защиты: номер и почта</span></div>
         <div class="stat reveal"><b data-count="0" data-suffix=" ₽">0</b><span>стоит приложение. Совсем</span></div>
         <div class="stat reveal"><b>∞</b><span>сообществ, комнат и чатов</span></div>
       </div>
@@ -110,7 +110,7 @@
 
       <div class="cta-band reveal">
         <div class="cookie cta-shape"><span class="ms fill">rocket_launch</span></div>
-        <div class="grow"><h3>Готовы попробовать?</h3><p>Установка занимает меньше минуты. Сервер запускается прямо в приложении.</p></div>
+        <div class="grow"><h3>Готовы попробовать?</h3><p>Установка занимает меньше минуты. Облачный сервер уже работает — ничего настраивать не нужно.</p></div>
         <a class="btn filled lg" href="#download" data-tab-link="download"><span class="ms">download</span>Скачать</a>
       </div>
     </section>
@@ -139,7 +139,7 @@
             <button class="film-btn" id="filmFull" aria-label="На весь экран"><span class="ms">fullscreen</span></button>
           </div>
         </div>
-        <figcaption>Настоящая запись приложения: чаты, сообщества, эфир, темы и защита аккаунта.</figcaption>
+        <figcaption>Настоящая запись приложения: чаты, голосовые и кружки, сообщества, эфир, темы и защита аккаунта.</figcaption>
       </figure>
       <div class="bento">
         <article class="card glow big reveal">
@@ -169,6 +169,27 @@
           <p>Приложение строит палитру из одного цвета. Попробуйте прямо здесь — сайт перекрасится:</p>
           <div class="accents" id="accents"></div>
         </article>
+        <article class="card glow wide reveal">
+          <span class="card-ic c2 cookie"><span class="ms fill">mic</span></span>
+          <h3>Голосовые и кружки</h3>
+          <p>Зажмите микрофон — голосовое с волной громкости, скоростью 1,5× и 2×. Или запишите видеокружок с фронтальной камеры — он сам играет в чате без звука, а по нажатию — со звуком.</p>
+          <div class="vm-demo"><span class="ms fill">play_arrow</span><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><b>0:07</b><span class="vm-circle"></span></div>
+        </article>
+        <article class="card glow reveal">
+          <span class="card-ic c1 cookie"><span class="ms fill">cloud_done</span></span>
+          <h3>Облако без настроек</h3>
+          <p>Общий сервер работает круглосуточно: никаких IP и проброса портов. Свой сервер можно поднять по желанию.</p>
+        </article>
+        <article class="card glow reveal">
+          <span class="card-ic c4 cookie"><span class="ms fill">auto_delete</span></span>
+          <h3>Красивое удаление</h3>
+          <p>«Удалить у всех» — сообщение рассыпается в пыль. «Удалить у меня» — его стирает ластик.</p>
+        </article>
+        <article class="card glow reveal">
+          <span class="card-ic c7 cookie"><span class="ms fill">contrast</span></span>
+          <h3>Чёрная тема</h3>
+          <p>Настоящий чёрный экран для OLED: экономит заряд и не слепит ночью.</p>
+        </article>
         <article class="card glow reveal">
           <span class="card-ic c5 cookie"><span class="ms fill">photo_library</span></span>
           <h3>Фото и файлы</h3>
@@ -182,7 +203,7 @@
         <article class="card glow reveal">
           <span class="card-ic c7 cookie"><span class="ms fill">notifications_active</span></span>
           <h3>Уведомления</h3>
-          <p>Системные уведомления Windows, счётчик на значке и звуки — всё настраивается.</p>
+          <p>Системные уведомления, счётчик на значке и звуки — на Windows и iPhone. Всё настраивается.</p>
         </article>
       </div>
     </section>
@@ -192,12 +213,12 @@
       <div class="section-head reveal">
         <span class="eyebrow">Защита</span>
         <h2>Два ключа <span class="grad">вместо одного</span></h2>
-        <p>Без паролей, которые можно забыть. Вход по коду из SMS, а с двухэтапной проверкой — ещё и по коду с вашей почты.</p>
+        <p>Без паролей, которые можно забыть. Вход по коду в Telegram, а с двухэтапной проверкой — ещё и по коду с вашей почты.</p>
       </div>
       <div class="steps">
         <div class="step reveal"><span class="step-n">1</span><span class="step-ic cookie"><span class="ms fill">smartphone</span></span><h3>Номер телефона</h3><p>Выберите страну и введите номер — пароль не нужен.</p></div>
         <span class="step-arrow ms" aria-hidden="true">arrow_forward</span>
-        <div class="step reveal"><span class="step-n">2</span><span class="step-ic cookie"><span class="ms fill">sms</span></span><h3>Код из SMS</h3><p>6 цифр приходят на телефон. 5 попыток, затем нужен новый код.</p></div>
+        <div class="step reveal"><span class="step-n">2</span><span class="step-ic cookie"><span class="ms fill">send</span></span><h3>Код в Telegram</h3><p>Наш бот попросит поделиться номером — так Telegram подтвердит, что номер ваш, — и пришлёт 6 цифр. Бесплатно.</p></div>
         <span class="step-arrow ms" aria-hidden="true">arrow_forward</span>
         <div class="step reveal hl"><span class="step-n">3</span><span class="step-ic cookie"><span class="ms fill">mark_email_read</span></span><h3>Код с почты</h3><p>Если включена двухэтапная проверка — письмо с кодом на привязанную почту.</p></div>
       </div>
@@ -216,7 +237,7 @@
             <li><span>Подтвердите почту кодом из письма</span></li>
             <li><span>Включите переключатель <b>Двухэтапная проверка</b></span></li>
           </ol>
-          <p class="muted small">Выключить защиту можно только кодом с той же почты — так её не снимет тот, кто украл SIM-карту.</p>
+          <p class="muted small">Выключить защиту можно только кодом с той же почты — так её не снимет тот, кто получил доступ к вашему номеру.</p>
         </div>
       </div>
     </section>
@@ -225,8 +246,8 @@
     <section class="panel" id="download" role="tabpanel" hidden>
       <div class="section-head reveal">
         <span class="eyebrow">Скачать</span>
-        <h2>MessangeGo <span class="grad" data-version-v>1.0.0</span></h2>
-        <p>Выберите, как установить. Оба варианта — одно и то же приложение со встроенным сервером.</p>
+        <h2>MessangeGo <span class="grad" data-version-v>1.1.0</span></h2>
+        <p>Выберите, как установить. Аккаунт общий на всех устройствах — войдите тем же номером на компьютере и на iPhone.</p>
       </div>
       <div class="dl-grid">
         <article class="dl-card main glow reveal">
@@ -234,26 +255,26 @@
           <span class="dl-ic cookie"><span class="ms fill">install_desktop</span></span>
           <h3>Установщик для Windows</h3>
           <p>Ярлык на рабочем столе и в «Пуске», выбор папки установки.</p>
-          <div class="dl-meta"><span><span class="ms">deployed_code</span><span data-size="setup">~125 МБ</span></span><span><span class="ms">desktop_windows</span>Windows 10 / 11, x64</span></div>
+          <div class="dl-meta"><span><span class="ms">deployed_code</span><span data-size="setup">~142 МБ</span></span><span><span class="ms">desktop_windows</span>Windows 10 / 11, x64</span></div>
           <a class="btn filled lg block" data-file="setup" href="#"><span class="ms">download</span>Скачать установщик</a>
         </article>
         <article class="dl-card glow reveal">
           <span class="dl-ic cookie alt"><span class="ms fill">usb</span></span>
           <h3>Портативная версия</h3>
           <p>Без установки — запускается с флешки или из любой папки.</p>
-          <div class="dl-meta"><span><span class="ms">deployed_code</span><span data-size="portable">~114 МБ</span></span><span><span class="ms">desktop_windows</span>Windows 10 / 11, x64</span></div>
+          <div class="dl-meta"><span><span class="ms">deployed_code</span><span data-size="portable">~130 МБ</span></span><span><span class="ms">desktop_windows</span>Windows 10 / 11, x64</span></div>
           <a class="btn tonal lg block" data-file="portable" href="#"><span class="ms">download</span>Скачать .exe</a>
         </article>
         <article class="dl-card soon reveal">
           <span class="dl-ic cookie soon-ic"><span class="ms fill">android</span></span>
           <h3>Android</h3>
-          <p>Следом за iPhone.</p>
+          <p>В планах. Аккаунты общие — войдёте тем же номером.</p>
           <span class="btn outlined lg block disabled"><span class="ms">schedule</span>Скоро</span>
         </article>
         <article class="dl-card soon reveal" id="iosCard">
           <span class="dl-ic cookie soon-ic"><span class="ms fill">phone_iphone</span></span>
           <h3>iPhone и iPad</h3>
-          <p data-ios-text>Бета-версия готовится — следите за обновлениями.</p>
+          <p data-ios-text>Файл .ipa для iPhone и iPad.</p>
           <div class="dl-meta" data-ios-meta hidden><span><span class="ms">deployed_code</span><span data-size="ios">—</span></span><span><span class="ms">phone_iphone</span>iOS 16 и новее</span></div>
           <a class="btn outlined lg block disabled" data-file="ios" href="#"><span class="ms">schedule</span><span>Скоро</span></a>
         </article>
@@ -263,8 +284,8 @@
         <h3>После скачивания</h3>
         <div class="mini-steps">
           <div><span class="cookie">1</span><p>Запустите файл. Если Windows покажет «Система Windows защитила ваш компьютер» — нажмите <b>Подробнее → Выполнить в любом случае</b> (приложение пока без цифровой подписи).</p></div>
-          <div><span class="cookie">2</span><p>Выберите <b>«Запустить сервер на этом ПК»</b> или подключитесь к серверу друга по адресу.</p></div>
-          <div><span class="cookie">3</span><p>Введите номер телефона, код из SMS — и придумайте имя. Готово!</p></div>
+          <div><span class="cookie">2</span><p>Приложение само подключится к <b>облаку MessangeGo</b>. Введите номер телефона и нажмите <b>«Открыть Telegram»</b>.</p></div>
+          <div><span class="cookie">3</span><p>В боте нажмите <b>«Поделиться номером»</b>, введите код из Telegram и придумайте имя. Готово!</p></div>
         </div>
       </div>
     </section>
@@ -273,14 +294,14 @@
     <section class="panel" id="server" role="tabpanel" hidden>
       <div class="section-head reveal">
         <span class="eyebrow">Свой сервер</span>
-        <h2>Ваши переписки — <span class="grad">на вашем железе</span></h2>
-        <p>MessangeGo не зависит от чужого облака. Сервер встроен в приложение, а для работы 24/7 его можно запустить на VPS.</p>
+        <h2>Облако — или <span class="grad">свой сервер</span></h2>
+        <p>По умолчанию все подключаются к облаку MessangeGo. А если хотите держать переписки у себя — сервер встроен в приложение и запускается на ПК или VPS.</p>
       </div>
       <div class="server-grid">
         <div class="card glow reveal">
           <span class="card-ic c1 cookie"><span class="ms fill">computer</span></span>
           <h3>Прямо в приложении</h3>
-          <p>При первом запуске выберите «Запустить сервер на этом ПК». Друзья в той же сети подключаются по адресу из <b>Настройки → Сервер</b>.</p>
+          <p>При первом запуске выберите «Запустить сервер на этом ПК» (или <b>Настройки → Сервер → Сменить</b>). Друзья в той же сети подключаются по адресу из <b>Настройки → Сервер</b>.</p>
         </div>
         <div class="card glow reveal">
           <span class="card-ic c3 cookie"><span class="ms fill">cloud</span></span>
@@ -292,16 +313,21 @@ npm run server</code></pre>
         </div>
         <div class="card glow reveal wide">
           <span class="card-ic c2 cookie"><span class="ms fill">sms</span></span>
-          <h3>Настоящие SMS и письма</h3>
-          <p>Проще всего — в приложении: <b>Настройки → Сервер → Доставка кодов</b>. Или переменными окружения на VPS:</p>
-          <pre class="code"><button class="copy" data-copy-from="envBlock"><span class="ms">content_copy</span></button><code id="envBlock"># SMS — один из вариантов
+          <h3>Коды в Telegram и на почту</h3>
+          <p>Коды на номер — бесплатно через своего Telegram-бота (токен от @BotFather). SMS и почту можно настроить в приложении (<b>Настройки → Сервер → Доставка кодов</b>) или переменными окружения:</p>
+          <pre class="code"><button class="copy" data-copy-from="envBlock"><span class="ms">content_copy</span></button><code id="envBlock"># Коды на номер через Telegram-бота — бесплатно
+TELEGRAM_BOT_TOKEN=123456:ABC…        # от @BotFather
+
+# Или SMS — один из вариантов
 SMSRU_API_KEY=ваш_api_id            # sms.ru (Россия, СНГ)
 SMSC_LOGIN=логин SMSC_PASSWORD=пароль # smsc.ru
 TWILIO_ACCOUNT_SID=… TWILIO_AUTH_TOKEN=… TWILIO_FROM=+1…  # весь мир
 
 # Почта для двухэтапной проверки
 SMTP_HOST=smtp.gmail.com SMTP_PORT=465
-SMTP_USER=you@gmail.com  SMTP_PASS=пароль_приложения</code></pre>
+SMTP_USER=you@gmail.com  SMTP_PASS=пароль_приложения
+# …или через свой Gmail без SMTP (см. docs/GMAIL.md)
+MAIL_WEBHOOK_URL=https://script.google.com/…/exec MAIL_WEBHOOK_SECRET=…</code></pre>
         </div>
       </div>
     </section>
@@ -313,13 +339,13 @@ SMTP_USER=you@gmail.com  SMTP_PASS=пароль_приложения</code></pre
         <h2>Частые <span class="grad">вопросы</span></h2>
       </div>
       <div class="faq">
-        <details class="reveal" open><summary>Это бесплатно?<span class="ms">expand_more</span></summary><p>Да. Приложение бесплатное и без рекламы. Платить нужно только SMS-сервису, если вы подключаете отправку настоящих SMS на своём сервере, — обычно это несколько рублей за сообщение.</p></details>
-        <details class="reveal"><summary>Почему не приходит SMS?<span class="ms">expand_more</span></summary><p>Скорее всего, на сервере включён тестовый режим — тогда код показывается прямо в приложении. Владелец сервера может подключить SMS.ru, SMSC или Twilio в разделе «Настройки → Сервер».</p></details>
+        <details class="reveal" open><summary>Это бесплатно?<span class="ms">expand_more</span></summary><p>Да. Приложение, облачный сервер и коды в Telegram — бесплатно и без рекламы. Платить нужно, только если на своём сервере вы подключаете обычные SMS, — обычно это несколько рублей за сообщение.</p></details>
+        <details class="reveal"><summary>Как получить код для входа?<span class="ms">expand_more</span></summary><p>После ввода номера нажмите «Открыть Telegram». Бот MessangeGo попросит нажать «Поделиться номером» — так Telegram подтвердит, что номер ваш, — и пришлёт код. В следующий раз код придёт в Telegram сразу. Номер в приложении должен совпадать с номером вашего Telegram.</p></details>
         <details class="reveal"><summary>Что будет, если я потеряю доступ к почте?<span class="ms">expand_more</span></summary><p>При включённой двухэтапной проверке без кода с почты войти на новом устройстве не получится. Поэтому выключите защиту заранее (на устройстве, где вы уже вошли), если меняете почту.</p></details>
         <details class="reveal"><summary>Windows ругается на неизвестного издателя<span class="ms">expand_more</span></summary><p>У приложения пока нет платного сертификата цифровой подписи. Нажмите «Подробнее» и «Выполнить в любом случае». Скачивайте MessangeGo только с этого сайта.</p></details>
-        <details class="reveal"><summary>Можно ли общаться через интернет, а не только дома?<span class="ms">expand_more</span></summary><p>Да: откройте порт 3210 на роутере или запустите сервер на VPS — тогда к нему подключится кто угодно по адресу сервера.</p></details>
+        <details class="reveal"><summary>Нужно ли что-то настраивать для общения через интернет?<span class="ms">expand_more</span></summary><p>Нет. Приложение по умолчанию подключается к облаку MessangeGo — общаться можно откуда угодно. Если облако долго не использовали, первое подключение может занять до минуты, пока сервер просыпается.</p></details>
         <details class="reveal"><summary>Как установить на iPhone?<span class="ms">expand_more</span></summary><p>Пока приложения нет в App Store, его ставят файлом .ipa: скачайте его во вкладке «Скачать», установите на компьютер программу <b>Sideloadly</b>, подключите iPhone кабелем, перетащите .ipa в окно Sideloadly, войдите своим Apple ID и нажмите Start. На iPhone включите «Настройки → Конфиденциальность и безопасность → Режим разработчика», затем в «Основные → VPN и управление устройством» доверьте своему Apple ID. С бесплатным Apple ID приложение нужно переподписывать раз в 7 дней.</p></details>
-        <details class="reveal"><summary>Когда будет версия для Android?<span class="ms">expand_more</span></summary><p>Сразу после iPhone. Аккаунты и переписки общие — войдёте тем же номером.</p></details>
+        <details class="reveal"><summary>Когда будет версия для Android?<span class="ms">expand_more</span></summary><p>Она в планах. Аккаунты и переписки общие — войдёте тем же номером, и все чаты будут на месте.</p></details>
       </div>
     </section>
   </main>
@@ -335,7 +361,7 @@ SMTP_USER=you@gmail.com  SMTP_PASS=пароль_приложения</code></pre
   </footer>
 
   <div class="toast" id="toast"></div>
-  <script src="config.js?v=9"></script>
-  <script src="app.js?v=9"></script>
+  <script src="config.js?v=10"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

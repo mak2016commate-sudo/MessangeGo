@@ -682,7 +682,7 @@ function AboutSection() {
     <div className="about">
       <div className="about-logo shape-cookie"><LogoBubbles size={60} /></div>
       <div className="display-s">MessangeGo</div>
-      <div className="body-l muted">Версия 1.0.0 · Windows</div>
+      <div className="body-l muted">Версия {__APP_VERSION__} · {window.desktop ? 'Windows' : /iPhone|iPad/.test(navigator.userAgent) ? 'iPhone' : 'веб'}</div>
       <div className="body-m muted" style={{ maxWidth: 460 }}>Чаты, сообщества с комнатами и эфиром, контакты и звонки — в своём сервере, без посредников. Оформление в духе Material You: цвета подстраиваются под вас.</div>
       <div className="about-keys">
         <div className="title-s">Горячие клавиши</div>
