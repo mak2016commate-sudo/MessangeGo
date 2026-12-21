@@ -22,13 +22,32 @@ public enum HubSign {
     public static var p12URL: URL { certDir.appendingPathComponent("cert.p12") }
     public static var provisionURL: URL { certDir.appendingPathComponent("cert.mobileprovision") }
 
-    /// Проверяет пароль от .p12. nil — всё хорошо, иначе текст ошибки для человека.
-    public static func checkPassword(p12: Data, password: String) -> String? {
-        var items: CFArray?
-        let status = SecPKCS12Import(p12 as CFData, [kSecImportExportPassphrase as String: password] as CFDictionary, &items)
-        if status == errSecAuthFailed { return "Неверный пароль от сертификата" }
-        if status == errSecDecode { return "Файл .p12 повреждён или это не сертификат" }
-        return nil // другие коды — iOS не понимает старый формат .p12, но zsign справится
+    /// Проверяет сертификат той же библиотекой, что и подписывает (OpenSSL понимает все виды .p12,
+    /// в отличие от встроенной проверки iOS). error — текст для человека; revoked — отозван ли Apple.
+    public static func validate(p12: URL, provision: URL, password: String, completion: @escaping (_ error: String?, _ revoked: Bool?) -> Void) {
+        var finished = false
+        let lock = NSLock()
+        let finish: (String?, Bool?) -> Void = { e, r in
+            lock.lock()
+            let first = !finished
+            finished = true
+            lock.unlock()
+            if first { completion(e, r) }
+        }
+        // Apple может отвечать долго — через 10 секунд считаем, что проверка отзыва не удалась
+        DispatchQueue.global().asyncAfter(deadline: .now() + 10) { finish(nil, nil) }
+        DispatchQueue.global().async {
+            Zsign.checkRevokage(provisionPath: provision.path, p12Path: p12.path, p12Password: password) { status, _, error in
+                let msg = error ?? ""
+                if msg.contains("Unable to initialize certificate") {
+                    finish("Неверный пароль, или сертификат .p12 не подходит к профилю .mobileprovision", nil)
+                } else if msg.contains("Error loading certificate") {
+                    finish("Файл .p12 повреждён или это не сертификат", nil)
+                } else {
+                    finish(nil, status == 1 ? true : (status == 0 ? false : nil))
+                }
+            }
+        }
     }
 
     /// Сведения из .mobileprovision: имя, команда, срок, app id
@@ -49,13 +68,6 @@ public enum HubSign {
         if appId.isEmpty || appId == "*" { return original }
         if appId.hasSuffix(".*") { return String(appId.dropLast(2)) + ".messangego" }
         return appId
-    }
-
-    /// Отозван ли сертификат (спрашивает Apple). 0 — действует, 1 — отозван, иначе — неизвестно.
-    public static func revocation(completion: @escaping (Int32, Date?) -> Void) {
-        Zsign.checkRevokage(provisionPath: provisionURL.path, p12Path: p12URL.path, p12Password: Keychain.password() ?? "") { status, date, _ in
-            completion(status, date)
-        }
     }
 
     // MARK: подпись

@@ -214,6 +214,7 @@
       list.push([days > 0 ? 'event' : 'event_busy', days > 0 ? 'До ' + d.toLocaleDateString('ru-RU') : 'Срок закончился', days > 7]);
     }
     if (cert.checked) list.push(cert.revoked ? ['gpp_bad', 'Отозван Apple', false] : ['verified', 'Действует', true]);
+    if (cert.problem) list.push(['error', cert.problem, false]);
     if (cert.bundleId && cert.bundleId !== 'com.messangego.app') list.push(['tag', cert.bundleId, false]);
     $('certChips').innerHTML = list.map(([ic, t, ok]) => `<span class="chip${ok ? ' ok' : cert.revoked && ic === 'gpp_bad' ? ' bad' : ''}"><span class="ms">${ic}</span>${t}</span>`).join('');
   }

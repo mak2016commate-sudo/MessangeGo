@@ -157,11 +157,9 @@ public class HubPlugin: CAPPlugin, CAPBridgedPlugin, URLSessionDownloadDelegate 
     @objc func certInfo(_ call: CAPPluginCall) {
         var r = certDict()
         guard r["has"] as? Bool == true else { call.resolve(r); return }
-        // Apple может ответить не сразу — ждём не больше 8 секунд
-        let done = DispatchSemaphore(value: 0)
-        HubSign.revocation { status, _ in r["revoked"] = status == 1; r["checked"] = status == 0 || status == 1; done.signal() }
-        DispatchQueue.global().async {
-            _ = done.wait(timeout: .now() + 8)
+        HubSign.validate(p12: HubSign.p12URL, provision: HubSign.provisionURL, password: Keychain.password() ?? "") { error, revoked in
+            if let revoked = revoked { r["revoked"] = revoked; r["checked"] = true }
+            if let error = error { r["problem"] = error }
             call.resolve(r)
         }
     }
@@ -170,15 +168,31 @@ public class HubPlugin: CAPPlugin, CAPBridgedPlugin, URLSessionDownloadDelegate 
         guard let p12s = call.getString("p12"), let p12 = Data(base64Encoded: p12s) else { call.reject("Выберите файл сертификата .p12"); return }
         guard let provs = call.getString("provision"), let prov = Data(base64Encoded: provs) else { call.reject("Выберите профиль .mobileprovision"); return }
         let password = call.getString("password") ?? ""
-        if let err = HubSign.checkPassword(p12: p12, password: password) { call.reject(err); return }
         guard let p = HubSign.profileInfo(prov) else { call.reject("Файл .mobileprovision повреждён или это не профиль"); return }
         if let d = p["ExpirationDate"] as? Date, d < Date() { call.reject("Срок этого профиля уже закончился"); return }
+        // сначала кладём во временные файлы и проверяем, потом заменяем сохранённые
+        let tmpP12 = HubSign.certDir.appendingPathComponent("new.p12")
+        let tmpProv = HubSign.certDir.appendingPathComponent("new.mobileprovision")
         do {
-            try p12.write(to: HubSign.p12URL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            try prov.write(to: HubSign.provisionURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            try p12.write(to: tmpP12, options: .atomic)
+            try prov.write(to: tmpProv, options: .atomic)
         } catch { call.reject("Не удалось сохранить: \(error.localizedDescription)"); return }
-        Keychain.save(password)
-        certInfo(call)
+        HubSign.validate(p12: tmpP12, provision: tmpProv, password: password) { error, revoked in
+            let fm = FileManager.default
+            if let error = error {
+                try? fm.removeItem(at: tmpP12); try? fm.removeItem(at: tmpProv)
+                call.reject(error); return
+            }
+            try? fm.removeItem(at: HubSign.p12URL); try? fm.removeItem(at: HubSign.provisionURL)
+            do {
+                try fm.moveItem(at: tmpP12, to: HubSign.p12URL)
+                try fm.moveItem(at: tmpProv, to: HubSign.provisionURL)
+            } catch { call.reject("Не удалось сохранить: \(error.localizedDescription)"); return }
+            Keychain.save(password)
+            var r = self.certDict()
+            if let revoked = revoked { r["revoked"] = revoked; r["checked"] = true }
+            call.resolve(r)
+        }
     }
 
     @objc func certRemove(_ call: CAPPluginCall) {
