@@ -277,7 +277,7 @@
       btn.innerHTML = '<span class="ms">download</span><span>Скачать .ipa</span>';
     }
   };
-  const kindOf = (name) => (/setup.*\.exe$/i.test(name) ? 'setup' : /portable.*\.exe$/i.test(name) ? 'portable' : /\.ipa$/i.test(name) ? 'ios' : /\.apk$/i.test(name) ? 'android' : /\.appimage$/i.test(name) ? 'linux' : /\.deb$/i.test(name) ? 'deb' : /\.flatpak$/i.test(name) ? 'flatpak' : 'other');
+  const kindOf = (name) => (/setup.*\.exe$/i.test(name) ? 'setup' : /portable.*\.exe$/i.test(name) ? 'portable' : /\.ipa$/i.test(name) ? 'ios' : /\.apk$/i.test(name) ? 'android' : /\.appimage$/i.test(name) ? 'linux' : /\.deb$/i.test(name) ? 'deb' : 'other');
   // посетитель с Linux — главная кнопка ведёт на версию для Linux
   const onLinux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
   if (/Android/.test(navigator.userAgent)) $('[data-dl-primary]').forEach((a) => { const t = a.querySelector('span:last-child'); if (t) t.textContent = 'Скачать для Android'; });

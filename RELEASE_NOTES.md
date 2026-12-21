@@ -1,14 +1,4 @@
-## Что нового в MessangeGo 1.4
-
-**✓✓ Галочки прочтения.** У ваших сообщений одна галочка — доставлено, две — собеседник прочитал. Вторая появляется сразу, как только сообщение прочитали.
-
-**↩️ Отмена оплаты.** Передумали покупать Plus — нажмите «Отменить оплату» в приложении или на странице оплаты, и код перестанет действовать.
-
-**🐧 Flatpak для Linux.** Теперь три варианта: AppImage, .deb и Flatpak.
-
----
-
-### Что было в 1.3.2
+## Что нового в MessangeGo 1.3.2
 
 **📞 Свой звук звонка.** Когда вам звонят — звучит мелодия MessangeGo, а пока вы ждёте ответа — мягкие гудки. Выключить или послушать: Настройки → Уведомления → «Звук звонка».
 
@@ -38,10 +28,9 @@
 Оплата только в рублях. Данные карты вводятся на странице платёжного сервиса и не попадают в MessangeGo, подписка сама не продлевается.
 
 ### Файлы
-- `MessangeGo-1.4.0-Setup.exe` — установщик для Windows 10/11
-- `MessangeGo-1.4.0-Portable.exe` — Windows без установки
-- `MessangeGo-1.4.0-x86_64.AppImage` — Linux, любой дистрибутив (`chmod +x` и запуск)
-- `MessangeGo-1.4.0-amd64.deb` — Ubuntu, Debian, Mint
-- `MessangeGo-1.4.0-x86_64.flatpak` — Flatpak (Fedora, Mint, Steam Deck и др.): `flatpak install MessangeGo-1.4.0-x86_64.flatpak`
-- `MessangeGo-1.4.0-Android.apk` — Android 8 и новее (открыть файл и нажать «Установить»)
+- `MessangeGo-1.3.2-Setup.exe` — установщик для Windows 10/11
+- `MessangeGo-1.3.2-Portable.exe` — Windows без установки
+- `MessangeGo-1.3.2-x86_64.AppImage` — Linux, любой дистрибутив (`chmod +x` и запуск)
+- `MessangeGo-1.3.2-amd64.deb` — Ubuntu, Debian, Mint
+- `MessangeGo-1.3.2-Android.apk` — Android 8 и новее (открыть файл и нажать «Установить»)
 - `MessangeGo-iOS.ipa` — для iPhone и iPad (ставится через Sideloadly, инструкция на сайте)

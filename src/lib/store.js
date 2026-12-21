@@ -33,7 +33,6 @@ export const useStore = create((set, get) => ({
   previews: {}, // channelId -> { id, authorId, content, hasAttachments, type, createdAt }
   unreadCounts: {}, // channelId -> n
   readStates: {},
-  peerReads: {}, // channelId -> до какого сообщения дочитали другие (две галочки)
   typing: {}, // channelId -> { userId: ts }
   voice: {}, // channelId -> [{ userId, muted, deafened }]
 
@@ -267,7 +266,7 @@ function bindSocket(socket, set, get) {
       for (const f of r.friends) friends[f.userId] = f.status;
       set((s) => ({
         phase: 'app', connection: 'connected', me: r.me, users: r.users, presence: r.presence, guilds,
-        guildOrder: r.guilds.map((g) => g.id), dms, friends, lastMessages: r.lastMessages, previews: r.previews || {}, unreadCounts: r.unreadCounts || {}, readStates: r.readStates, peerReads: r.peerReads || {}, voice: r.voice,
+        guildOrder: r.guilds.map((g) => g.id), dms, friends, lastMessages: r.lastMessages, previews: r.previews || {}, unreadCounts: r.unreadCounts || {}, readStates: r.readStates, voice: r.voice,
         server: { ...s.server, smsMode: r.smsMode, mailMode: r.mailMode },
         // после переподключения перезагружаем открытые каналы
         messages: Object.fromEntries(Object.entries(s.messages).map(([k, v]) => [k, { ...v, stale: true }])),
@@ -413,11 +412,6 @@ function bindSocket(socket, set, get) {
     return patch;
   });
   socket.on('read', ({ channelId, messageId }) => set((s) => ({ readStates: { ...s.readStates, [channelId]: messageId }, unreadCounts: { ...s.unreadCounts, [channelId]: 0 } })));
-
-  socket.on('peer:read', ({ channelId, userId, messageId }) => set((s) => {
-    if (!s.me || userId === s.me.id || !messageId || (s.peerReads[channelId] || '') >= messageId) return {};
-    return { peerReads: { ...s.peerReads, [channelId]: messageId } };
-  }));
 
   socket.on('typing', ({ channelId, userId }) => {
     set((s) => ({ typing: { ...s.typing, [channelId]: { ...s.typing[channelId], [userId]: Date.now() } } }));

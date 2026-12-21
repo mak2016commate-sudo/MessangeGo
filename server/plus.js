@@ -169,25 +169,6 @@ export function createPlus({ q, app, log, publicServer, authUser, getUser, onCha
     return { status: p?.status || null, plusUntil: fresh.plus_until || null };
   }));
 
-  /** Отменить неоплаченный платёж. Если деньги всё же придут по этому коду — подписка всё равно включится. */
-  function cancel(p) {
-    if (!p) fail('Платёж не найден');
-    if (p.status === 'succeeded') fail('Этот платёж уже оплачен — подписка включена');
-    if (p.status !== 'canceled') q(`UPDATE payments SET status = 'canceled' WHERE id = ? AND status = 'pending'`).run(p.id);
-    log('[plus] платёж отменён', p.id);
-    return { status: 'canceled' };
-  }
-  app.post('/api/plus/cancel', (req, res) => send(res, () => {
-    const u = needUser(req);
-    return cancel(q('SELECT * FROM payments WHERE id = ? AND user_id = ?').get(String(req.body?.paymentId || ''), u.id));
-  }));
-  // с сайта и со страницы оплаты: код платежа сам служит ключом
-  app.post('/plus/pay/:id/cancel', (req, res) => {
-    try { cancel(q('SELECT * FROM payments WHERE id = ?').get(String(req.params.id))); }
-    catch (e) { return res.status(400).type('html').send(page('Не получилось', e.message)); }
-    res.type('html').send(page('Оплата отменена', 'Деньги не списаны. Вернуться к покупке можно в любой момент в MessangeGo: Настройки → MessangeGo Plus или на сайте во вкладке «Plus».'));
-  });
-
   // Уведомление от ЮKassa: берём из него только id и перепроверяем платёж через API
   app.post('/api/plus/yookassa', (req, res) => {
     const id = String(req.body?.object?.id || '');
@@ -325,7 +306,6 @@ export function createPlus({ q, app, log, publicServer, authUser, getUser, onCha
     const p = q('SELECT * FROM payments WHERE id = ?').get(req.params.id);
     if (!p || p.provider !== 'donationalerts') return res.status(404).end();
     if (p.status === 'succeeded') return res.redirect('/plus/return');
-    if (p.status === 'canceled') return res.type('html').send(page('Оплата отменена', 'Этот код отменён. Чтобы купить MessangeGo Plus, начните покупку заново в приложении или на сайте.'));
     const u = getUser(p.user_id);
     const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     res.type('html').send(page('MessangeGo Plus — ' + PLUS_PRICE_RUB + ' ₽',
@@ -334,7 +314,6 @@ export function createPlus({ q, app, log, publicServer, authUser, getUser, onCha
       <div class="code" id="c">${esc(p.id)}</div><button class="alt" onclick="navigator.clipboard.writeText('${esc(p.id)}').then(()=>this.textContent='Скопировано ✓')">Скопировать код</button>
       <ol start="2"><li>Откройте страницу оплаты, укажите сумму <b>${PLUS_PRICE_RUB} ₽</b> (валюта — рубли) и вставьте код в сообщение.</li><li>Оплатите картой или через СБП.</li></ol>
       <a class="btn" href="${esc(daSite + '/r/' + encodeURIComponent(daPage))}" target="_blank" rel="noopener">Перейти к оплате</a>
-      <form method="post" action="/plus/pay/${esc(p.id)}/cancel" onsubmit="return confirm('Отменить оплату? Код перестанет действовать.')"><button class="ghost">Отменить оплату</button></form>
       <small>Оплата проходит на защищённой странице DonationAlerts. Подписка включится сама в течение минуты после оплаты. Забыли код — напишите в сообщении свой @ник.</small>`));
   });
 
@@ -343,7 +322,7 @@ export function createPlus({ q, app, log, publicServer, authUser, getUser, onCha
 .c{max-width:420px;padding:36px 32px;border-radius:32px;background:#211F26;text-align:center}h1{font-size:26px;margin:0 0 10px}p{color:#CAC4D0;line-height:1.5;margin:0 0 22px}
 button{font:inherit;font-weight:600;border:0;border-radius:24px;padding:14px 28px;background:#D0BCFF;color:#381E72;cursor:pointer;width:100%}button.alt{background:#4A4458;color:#E8DEF8}.ch{display:flex;flex-direction:column;gap:10px}small{display:block;margin-top:16px;color:#938F99}
 ol{text-align:left;color:#CAC4D0;line-height:1.5;padding-left:22px;margin:0 0 12px}.code{font:700 30px/1 ui-monospace,Consolas,monospace;letter-spacing:4px;padding:18px;border-radius:20px;background:#2B2930;color:#D0BCFF;margin:0 0 10px;user-select:all}
-button.ghost{background:transparent;color:#F2B8B5;margin-top:8px}a.btn{display:block;text-decoration:none;font-weight:600;border-radius:24px;padding:14px 28px;background:#D0BCFF;color:#381E72;margin-top:6px}ol+button{margin-bottom:14px}.code+button{margin-bottom:16px}</style></head>
+a.btn{display:block;text-decoration:none;font-weight:600;border-radius:24px;padding:14px 28px;background:#D0BCFF;color:#381E72;margin-top:6px}ol+button{margin-bottom:14px}.code+button{margin-bottom:16px}</style></head>
 <body><div class="c"><h1>${title}</h1><p>${text}</p>${extra}</div></body></html>`;
 
   app.get('/plus/return', (req, res) => res.type('html').send(page('Спасибо! 💜', 'Платёж обрабатывается. Вернитесь в MessangeGo — подписка Plus включится сама в течение минуты.')));
@@ -354,34 +333,13 @@ button.ghost{background:transparent;color:#F2B8B5;margin-top:8px}a.btn{display:b
     const p = q('SELECT * FROM payments WHERE id = ?').get(req.params.id);
     if (!p) return res.status(404).end();
     res.type('html').send(page('Тестовая оплата', `MessangeGo Plus на ${PLUS_DAYS} дней — ${PLUS_PRICE_RUB} ₽.<br>Это тестовый сервер: настоящие деньги не списываются.`,
-      `<form method="post"><button>Оплатить ${PLUS_PRICE_RUB} ₽ (тест)</button></form><form method="post" action="/plus/pay/${p.id}/cancel"><button class="ghost">Отменить оплату</button></form><small>На облачном сервере здесь будет код и переход на страницу оплаты (карта или СБП)</small>`));
+      `<form method="post"><button>Оплатить ${PLUS_PRICE_RUB} ₽ (тест)</button></form><small>На облачном сервере здесь будет код и переход на страницу оплаты (карта или СБП)</small>`));
   });
   app.post('/plus/demo-pay/:id', (req, res) => {
     if (mode !== 'demo') return res.status(404).end();
     if (!settle(req.params.id, 'succeeded')) return res.status(404).end();
     res.redirect('/plus/return');
   });
-
-  // Подарок от владельца: этим людям один раз выдаём Plus на 30 дней (если аккаунта ещё нет — ждём, пока появится)
-  const GIFTS = ['Admin', 'Rodion'];
-  const giftRun = () => {
-    let left = 0;
-    for (const name of GIFTS) {
-      if (kvGet('gift1_' + name.toLowerCase())) continue;
-      const u = q('SELECT id FROM users WHERE username = ? COLLATE NOCASE').get(name);
-      if (!u) { left++; continue; }
-      kvSet('gift1_' + name.toLowerCase(), Date.now());
-      grant(u.id);
-      log('[plus] подарок: Plus для @' + name);
-    }
-    return left;
-  };
-  // запускаем чуть позже — когда сервер уже полностью готов рассылать обновления
-  const giftStart = setTimeout(() => {
-    const safe = () => { try { return giftRun(); } catch (e) { log('[plus] подарок', e.message); return 1; } };
-    if (safe()) { const t = setInterval(() => { if (!safe()) clearInterval(t); }, 5 * 60e3); t.unref?.(); }
-  }, 3000);
-  giftStart.unref?.();
 
   return { mode, refresh };
 }

@@ -1360,7 +1360,7 @@ kbd { font-family: var(--font-mono); font-size: 0.75rem; padding: 2px 8px; borde
 .ph-price b { font-size: 30px; font-weight: 800; }
 .ph-price span { opacity: .8; font-size: 13px; }
 .plus-hero .ph-btn { --btn-bg: #fff; background: #fff !important; color: #4A1D7A !important; height: 52px; padding: 0 26px; font-size: 16px; box-shadow: 0 6px 24px -6px rgb(255 160 220 / .8); }
-.ph-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; flex: 1; min-width: 260px; padding: 8px 8px 8px 16px; border-radius: 24px; background: rgb(255 255 255 / .14); }
+.ph-wait { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 260px; padding: 8px 8px 8px 16px; border-radius: 24px; background: rgb(255 255 255 / .14); }
 .ph-wait .btn { color: #fff; }
 .ph-wait .btn.tonal { background: #fff; color: #4A1D7A; }
 .plus-grid { display: grid; grid-template-columns: 1fr 320px; gap: 22px; align-items: start; }
@@ -1393,10 +1393,3 @@ kbd { font-family: var(--font-mono); font-size: 0.75rem; padding: 2px 8px; borde
 /* код оплаты Plus (DonationAlerts) */
 .plus-code { all: unset; cursor: pointer; font: 700 15px/1 ui-monospace, Consolas, monospace; letter-spacing: 2px; padding: 5px 10px; border-radius: 10px; background: color-mix(in srgb, var(--md-sys-color-primary) 18%, transparent); color: var(--md-sys-color-primary); }
 .plus-code:hover { background: color-mix(in srgb, var(--md-sys-color-primary) 28%, transparent); }
-
-/* галочки: одна — доставлено, две — прочитано */
-.ticks { display: inline-flex; opacity: 0.75; transition: opacity 200ms; }
-.ticks.read { opacity: 1; }
-.ticks.read .ms, .ticks.read .icon { animation: mg-tick 360ms cubic-bezier(.34,1.56,.64,1); }
-@keyframes mg-tick { from { transform: scale(0.4); } to { transform: scale(1); } }
-@media (prefers-reduced-motion: reduce) { .ticks.read .ms, .ticks.read .icon { animation: none; } }

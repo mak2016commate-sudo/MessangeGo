@@ -23,7 +23,7 @@ const EMAIL_CODE_TTL = 10 * 60 * 1000;
 const maskEmail = (e) => { const [n, d] = String(e).split('@'); return (n.length <= 2 ? n[0] + '•' : n.slice(0, 2) + '•'.repeat(Math.min(6, n.length - 2))) + '@' + d; };
 
 export const APP_ID = 'MessangeGo';
-export const SERVER_VERSION = '1.4.0';
+export const SERVER_VERSION = '1.3.2';
 
 const CODE_TTL = 5 * 60 * 1000;
 const RESEND_AFTER = 30 * 1000;
@@ -547,15 +547,9 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
       const n = q('SELECT COUNT(*) AS n FROM messages WHERE channel_id = ? AND id > ? AND author_id != ?').get(cid, read, uid).n;
       if (n) unreadCounts[cid] = n;
     }
-    // до какого сообщения дочитали другие участники — для двух галочек «прочитано»
-    const peerReads = {};
-    for (const cid of channelIds) {
-      const m = q('SELECT MAX(last_read_id) AS m FROM read_states WHERE channel_id = ? AND user_id != ?').get(cid, uid)?.m;
-      if (m) peerReads[cid] = m;
-    }
     const voiceStates = {};
     for (const g of guilds) for (const c of g.channels) if (voice.get(c.id)?.size) voiceStates[c.id] = voiceMembers(c.id);
-    return { me: privateUser(me), users, presence, guilds, dms, friends, lastMessages, previews, unreadCounts, readStates, peerReads, voice: voiceStates, smsMode: phoneMode(), mailMode: mailer.mode };
+    return { me: privateUser(me), users, presence, guilds, dms, friends, lastMessages, previews, unreadCounts, readStates, voice: voiceStates, smsMode: phoneMode(), mailMode: mailer.mode };
   }
 
   function sendGuildToUser(uid, gid) {
@@ -936,7 +930,6 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
       const msg = insertMessage(ch.id, uid, content.trim(), { replyTo, attachments });
       msg.nonce = p.nonce;
       q(`INSERT INTO read_states (user_id, channel_id, last_read_id) VALUES (?, ?, ?) ON CONFLICT(user_id, channel_id) DO UPDATE SET last_read_id = excluded.last_read_id`).run(uid, ch.id, msg.id);
-      io.to(roomsForChannel(ch)).emit('peer:read', { channelId: ch.id, userId: uid, messageId: msg.id });
       const payload = { message: msg };
       if (!ch.guild_id) {
         for (const r of q('SELECT user_id FROM dm_members WHERE channel_id = ?').all(ch.id)) {
@@ -1014,7 +1007,6 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
       requireChannel(uid, channelId);
       q(`INSERT INTO read_states (user_id, channel_id, last_read_id) VALUES (?, ?, ?) ON CONFLICT(user_id, channel_id) DO UPDATE SET last_read_id = excluded.last_read_id`).run(uid, channelId, messageId);
       socket.to('u:' + uid).emit('read', { channelId, messageId });
-      io.to(roomsForChannel(getChannel(channelId))).emit('peer:read', { channelId, userId: uid, messageId });
       return { ok: true };
     });
 
