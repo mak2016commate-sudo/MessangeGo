@@ -42,8 +42,8 @@ jobs:
             --jq '{version: (.tag_name | ltrimstr("v")), files: [.assets[] | {name, size, url: .browser_download_url}]}' \
             > website/release.json || echo '{}' > website/release.json
           cat website/release.json
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: website
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
