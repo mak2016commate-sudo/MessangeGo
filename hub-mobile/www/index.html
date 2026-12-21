@@ -37,14 +37,33 @@
       </div>
     </section>
 
+    <section class="card hidden" id="certCard">
+      <h2><span class="ms">verified_user</span>Ваш сертификат</h2>
+      <div id="certHave" class="hidden">
+        <div class="cert-row"><span class="ms cert-ic">badge</span><div class="grow"><b id="certName">—</b><small class="muted" id="certTeam"></small></div></div>
+        <div class="chips left" id="certChips"></div>
+        <div class="row-btns">
+          <button class="btn tonal sm" id="certReplace"><span class="ms">swap_horiz</span>Заменить</button>
+          <button class="btn text sm danger" id="certDelete"><span class="ms">delete</span>Удалить</button>
+        </div>
+      </div>
+      <div id="certForm" class="hidden">
+        <p class="muted small">Hub подпишет MessangeGo вашим сертификатом и сам поставит его. Сертификат и пароль хранятся только на этом iPhone.</p>
+        <label class="pick" id="pickP12"><span class="ms">key</span><span class="grow"><b>Сертификат .p12</b><small class="muted" id="p12Name">Выберите файл</small></span><span class="ms">chevron_right</span><input type="file" id="p12File"></label>
+        <label class="pick" id="pickProv"><span class="ms">description</span><span class="grow"><b>Профиль .mobileprovision</b><small class="muted" id="provName">Выберите файл</small></span><span class="ms">chevron_right</span><input type="file" id="provFile"></label>
+        <div class="pass"><span class="ms">password</span><input type="password" id="certPass" placeholder="Пароль от сертификата (если есть)" autocomplete="off"><button class="icon-btn sm" id="passEye" aria-label="Показать пароль"><span class="ms">visibility</span></button></div>
+        <button class="btn primary" id="certSave"><span class="ms">check</span>Сохранить сертификат</button>
+      </div>
+    </section>
+
     <section class="card hidden" id="iosHow">
-      <h2><span class="ms">verified_user</span>Как это работает на iPhone</h2>
+      <h2><span class="ms">help</span>Как это работает</h2>
       <ol class="steps">
-        <li><b>Один раз:</b> добавьте свой сертификат (<b>.p12</b> и <b>.mobileprovision</b>) в приложение для подписи — ESign, Feather или другое — и введите <b>пароль от сертификата</b>, если он есть.</li>
-        <li>Здесь нажмите <b>«Скачать и подписать»</b> — Hub сам скачает MessangeGo.</li>
-        <li>В окне «Поделиться» выберите своё приложение для подписи → <b>«Подписать»</b> → <b>«Установить»</b>.</li>
+        <li><b>Один раз</b> добавьте выше свой сертификат <b>.p12</b>, профиль <b>.mobileprovision</b> и пароль, если он есть.</li>
+        <li>Нажмите <b>«Установить»</b> — Hub скачает MessangeGo и подпишет его вашим сертификатом.</li>
+        <li>iPhone спросит <b>«Установить MessangeGo?»</b> — нажмите «Установить». Когда выйдет новая версия, здесь будет кнопка <b>«Обновить»</b>.</li>
       </ol>
-      <p class="muted small">Когда выйдет новая версия, Hub покажет её здесь — повторите шаги 2 и 3, чаты сохранятся. Файл также лежит в «Файлы → На iPhone → MessangeGo Hub».</p>
+      <button class="btn text sm" id="shareOther"><span class="ms">ios_share</span>Передать в другое приложение для подписи</button>
     </section>
 
     <section class="card hidden" id="notesCard">

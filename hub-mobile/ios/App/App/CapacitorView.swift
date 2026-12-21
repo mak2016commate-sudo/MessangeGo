@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import Capacitor
+import HubSign
 
 public struct CapacitorView: UIViewControllerRepresentable {
     public func makeUIViewController(context: Context) -> CAPBridgeViewController {
@@ -30,6 +31,10 @@ public class HubPlugin: CAPPlugin, CAPBridgedPlugin, URLSessionDownloadDelegate 
         CAPPluginMethod(name: "share", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "launch", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "certInfo", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "certSave", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "certRemove", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "signInstall", returnType: CAPPluginReturnPromise),
     ]
 
     private var session: URLSession?
@@ -132,5 +137,83 @@ public class HubPlugin: CAPPlugin, CAPBridgedPlugin, URLSessionDownloadDelegate 
     @objc func open(_ call: CAPPluginCall) {
         guard let s = call.getString("url"), s.hasPrefix("https://"), let url = URL(string: s) else { call.reject("Неверная ссылка"); return }
         DispatchQueue.main.async { UIApplication.shared.open(url); call.resolve() }
+    }
+
+    // MARK: свой сертификат и подпись внутри Hub
+
+    private func certDict() -> [String: Any] {
+        let fm = FileManager.default
+        guard fm.fileExists(atPath: HubSign.p12URL.path), fm.fileExists(atPath: HubSign.provisionURL.path),
+              let data = try? Data(contentsOf: HubSign.provisionURL), let p = HubSign.profileInfo(data) else { return ["has": false] }
+        var r: [String: Any] = ["has": true]
+        r["name"] = p["Name"] as? String ?? ""
+        r["team"] = p["TeamName"] as? String ?? ""
+        if let d = p["ExpirationDate"] as? Date { r["expires"] = ISO8601DateFormatter().string(from: d) }
+        r["bundleId"] = HubSign.bundleId(for: p, original: "com.messangego.app")
+        r["hasPassword"] = !(Keychain.password() ?? "").isEmpty
+        return r
+    }
+
+    @objc func certInfo(_ call: CAPPluginCall) {
+        var r = certDict()
+        guard r["has"] as? Bool == true else { call.resolve(r); return }
+        // Apple может ответить не сразу — ждём не больше 8 секунд
+        let done = DispatchSemaphore(value: 0)
+        HubSign.revocation { status, _ in r["revoked"] = status == 1; r["checked"] = status == 0 || status == 1; done.signal() }
+        DispatchQueue.global().async {
+            _ = done.wait(timeout: .now() + 8)
+            call.resolve(r)
+        }
+    }
+
+    @objc func certSave(_ call: CAPPluginCall) {
+        guard let p12s = call.getString("p12"), let p12 = Data(base64Encoded: p12s) else { call.reject("Выберите файл сертификата .p12"); return }
+        guard let provs = call.getString("provision"), let prov = Data(base64Encoded: provs) else { call.reject("Выберите профиль .mobileprovision"); return }
+        let password = call.getString("password") ?? ""
+        if let err = HubSign.checkPassword(p12: p12, password: password) { call.reject(err); return }
+        guard let p = HubSign.profileInfo(prov) else { call.reject("Файл .mobileprovision повреждён или это не профиль"); return }
+        if let d = p["ExpirationDate"] as? Date, d < Date() { call.reject("Срок этого профиля уже закончился"); return }
+        do {
+            try p12.write(to: HubSign.p12URL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            try prov.write(to: HubSign.provisionURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        } catch { call.reject("Не удалось сохранить: \(error.localizedDescription)"); return }
+        Keychain.save(password)
+        certInfo(call)
+    }
+
+    @objc func certRemove(_ call: CAPPluginCall) {
+        try? FileManager.default.removeItem(at: HubSign.p12URL)
+        try? FileManager.default.removeItem(at: HubSign.provisionURL)
+        Keychain.clear()
+        call.resolve()
+    }
+
+    /// Подписать скачанный .ipa своим сертификатом и поставить его на iPhone
+    @objc func signInstall(_ call: CAPPluginCall) {
+        guard let path = call.getString("path"), FileManager.default.fileExists(atPath: path) else { call.reject("Файл не найден — скачайте ещё раз"); return }
+        guard let server = call.getString("server"), server.hasPrefix("https://") else { call.reject("Нет адреса сервера"); return }
+        Task.detached {
+            do {
+                let signed = try HubSign.sign(ipa: URL(fileURLWithPath: path)) { st in self.notifyListeners("stage", data: ["stage": st]) }
+                self.notifyListeners("stage", data: ["stage": "upload"])
+                var comps = URLComponents(string: server + "/api/ota/upload")!
+                comps.queryItems = [URLQueryItem(name: "bundleId", value: signed.bundleId), URLQueryItem(name: "version", value: signed.version), URLQueryItem(name: "title", value: signed.name)]
+                var req = URLRequest(url: comps.url!)
+                req.httpMethod = "POST"
+                req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+                req.timeoutInterval = 180 // сервер мог уснуть — просыпается до минуты
+                let (data, resp) = try await URLSession.shared.upload(for: req, fromFile: signed.ipa)
+                let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+                guard (resp as? HTTPURLResponse)?.statusCode == 200, let install = json["install"] as? String, let url = URL(string: install) else {
+                    throw HubSign.Failure.message(json["error"] as? String ?? "Сервер не принял файл")
+                }
+                try? FileManager.default.removeItem(at: signed.ipa)
+                self.notifyListeners("stage", data: ["stage": "install"])
+                await MainActor.run { UIApplication.shared.open(url) }
+                call.resolve(["bundleId": signed.bundleId])
+            } catch {
+                call.reject(error.localizedDescription)
+            }
+        }
     }
 }

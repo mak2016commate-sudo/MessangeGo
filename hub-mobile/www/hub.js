@@ -1,6 +1,7 @@
 // MessangeGo Hub для телефона: Android — ставит и обновляет MessangeGo сам, iPhone — скачивает .ipa и подсказывает шаги
 (() => {
   const SITE = 'https://mak2016commate-sudo.github.io/MessangeGo';
+  const SERVER = 'https://messangego.onrender.com'; // отдаёт iPhone подписанный файл для установки
   const GH_API = 'https://api.github.com/repos/mak2016commate-sudo/MessangeGo/releases/latest';
   const $ = (id) => document.getElementById(id);
   const Cap = window.Capacitor;
@@ -15,6 +16,7 @@
   let busy = false;
   let readyApk = null;   // скачанный файл, ждёт разрешения на установку
   let readyIpa = null;   // скачанный .ipa для приложения подписи
+  let cert = null;       // сертификат человека на iPhone
 
   const toast = (t) => { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('show'), 3200); };
   const fmt = (b) => (b / 1048576).toFixed(1).replace('.', ',') + ' МБ';
@@ -82,15 +84,17 @@
       const f = asset(/\.ipa$/i);
       ring(1);
       const inst = !!info?.installed;
+      const has = !!cert?.has;
       $('title').textContent = inst ? 'MessangeGo ' + rel.version : 'MessangeGo не установлен';
-      $('status').textContent = readyIpa?.name === f?.name
-        ? 'Файл скачан. Нажмите кнопку и выберите своё приложение для подписи.'
-        : 'Hub скачает MessangeGo и передаст его в ваше приложение для подписи — там нажмите «Подписать».';
+      $('status').textContent = !iosNative ? 'Откройте эту страницу в приложении MessangeGo Hub.'
+        : has ? (inst ? 'Hub скачает новую версию, подпишет её вашим сертификатом и поставит.' : 'Hub скачает MessangeGo, подпишет вашим сертификатом и поставит на iPhone.')
+        : 'Сначала добавьте свой сертификат ниже — и Hub сам подпишет и поставит MessangeGo.';
       chips((inst ? [['check_circle', 'Установлен', true]] : []).concat([['new_releases', 'Последняя ' + rel.version, true]], f?.size ? [['download', fmt(f.size)]] : []));
-      if (readyIpa?.name === f?.name) setMain('ios_share', 'Открыть в приложении подписи', true);
-      else setMain('download', inst ? 'Скачать и обновить' : 'Скачать и подписать', !!f);
+      if (!has) setMain('verified_user', 'Добавить сертификат', iosNative);
+      else setMain(inst ? 'system_update' : 'download', inst ? 'Обновить до ' + rel.version : 'Установить', !!f);
       $('open').classList.toggle('hidden', !inst);
       $('iosHow').classList.remove('hidden');
+      renderCert();
       return;
     }
     const f = asset(/\.apk$/i);
@@ -122,6 +126,7 @@
     if (!quiet) { spin(true); ring(0); $('title').textContent = 'Проверяю…'; $('status').textContent = 'Узнаю последнюю версию MessangeGo'; setMain('hourglass', 'Подождите', false); }
     try {
       if (Hub) info = await Hub.info();
+      if (iosNative) cert = await Hub.certInfo().catch(() => ({ has: false }));
       rel = await getRelease();
       render();
     } catch (e) {
@@ -142,18 +147,111 @@
     readyApk = { name: f.name, path: r.path };
     await runInstaller();
   }
-  async function installIOS() {
+  async function ipaFile() {
     const f = asset(/\.ipa$/i);
-    if (!f) return;
+    if (!f) return null;
     if (readyIpa?.name !== f.name) {
       const r = await fetchFile(f);
-      if (!r) return;
+      if (!r) return null;
       readyIpa = { name: f.name, path: r.path };
     }
+    return readyIpa;
+  }
+  const STAGES = {
+    unzip: ['Подписываю…', 'Распаковываю MessangeGo.', 0.25],
+    sign: ['Подписываю…', 'Ставлю подпись вашим сертификатом.', 0.5],
+    zip: ['Подписываю…', 'Собираю подписанный файл.', 0.7],
+    upload: ['Готовлю установку…', 'Отправляю файл для установки. Если сервер спал, это займёт до минуты.', 0.85],
+    install: ['Подтвердите установку', 'iPhone спросит «Установить MessangeGo?» — нажмите «Установить». Приложение появится на экране «Домой».', 1],
+  };
+  async function installIOS() {
+    if (!cert?.has) { $('certCard').scrollIntoView({ behavior: 'smooth' }); showCertForm(true); return; }
+    const file = await ipaFile();
+    if (!file) return;
+    busy = true; spin(true);
+    $('main').disabled = true;
+    $('bar').classList.remove('hidden'); $('barText').classList.add('hidden');
+    const sub = await Hub.addListener('stage', ({ stage }) => {
+      const st = STAGES[stage]; if (!st) return;
+      $('title').textContent = st[0]; $('status').textContent = st[1];
+      $('barFill').style.width = st[2] * 100 + '%';
+      setMain(stage === 'install' ? 'install_mobile' : 'hourglass', stage === 'install' ? 'Ставится…' : 'Подождите', false);
+    });
+    try {
+      await Hub.signInstall({ path: file.path, server: SERVER });
+      busy = false; spin(false); ring(1);
+      $('title').textContent = STAGES.install[0]; $('status').textContent = STAGES.install[1];
+      setMain('replay', 'Установить ещё раз');
+      $('bar').classList.add('hidden');
+    } catch (e) {
+      busy = false;
+      toast(e?.message || 'Не получилось');
+      render();
+    } finally { busy = false; sub?.remove?.(); }
+  }
+  async function shareToSigner() {
+    const file = await ipaFile();
+    if (!file) return;
     render();
-    try { await Hub.share({ path: readyIpa.path }); }
+    try { await Hub.share({ path: file.path }); }
     catch (e) { readyIpa = null; toast(e?.message || 'Не получилось открыть «Поделиться»'); render(); }
   }
+
+  /* ── сертификат ── */
+  const picked = { p12: null, provision: null };
+  function showCertForm(on) { $('certForm').classList.toggle('hidden', !on); $('certHave').classList.toggle('hidden', on); }
+  function renderCert() {
+    if (!iosNative) return;
+    $('certCard').classList.remove('hidden');
+    if (!cert?.has) { showCertForm(true); return; }
+    if (!$('certForm').classList.contains('hidden') && $('certForm').dataset.replace === '1') return;
+    showCertForm(false);
+    $('certName').textContent = cert.name || 'Сертификат';
+    $('certTeam').textContent = cert.team || '';
+    const list = [];
+    if (cert.expires) {
+      const d = new Date(cert.expires); const days = Math.ceil((d - Date.now()) / 864e5);
+      list.push([days > 0 ? 'event' : 'event_busy', days > 0 ? 'До ' + d.toLocaleDateString('ru-RU') : 'Срок закончился', days > 7]);
+    }
+    if (cert.checked) list.push(cert.revoked ? ['gpp_bad', 'Отозван Apple', false] : ['verified', 'Действует', true]);
+    if (cert.bundleId && cert.bundleId !== 'com.messangego.app') list.push(['tag', cert.bundleId, false]);
+    $('certChips').innerHTML = list.map(([ic, t, ok]) => `<span class="chip${ok ? ' ok' : cert.revoked && ic === 'gpp_bad' ? ' bad' : ''}"><span class="ms">${ic}</span>${t}</span>`).join('');
+  }
+  const readB64 = (file) => new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(',')[1] || '');
+    r.onerror = () => rej(new Error('Не удалось прочитать файл'));
+    r.readAsDataURL(file);
+  });
+  function bindPick(input, key, label, box, ext) {
+    $(input).addEventListener('change', (e) => {
+      const file = e.target.files?.[0]; if (!file) return;
+      if (!file.name.toLowerCase().endsWith(ext)) { toast('Нужен файл ' + ext); e.target.value = ''; return; }
+      picked[key] = file; $(label).textContent = file.name + ' · ' + (file.size / 1024).toFixed(0) + ' КБ'; $(box).classList.add('ok');
+    });
+  }
+  bindPick('p12File', 'p12', 'p12Name', 'pickP12', '.p12');
+  bindPick('provFile', 'provision', 'provName', 'pickProv', '.mobileprovision');
+  $('passEye').addEventListener('click', () => { const i = $('certPass'); i.type = i.type === 'password' ? 'text' : 'password'; $('passEye').firstChild.textContent = i.type === 'password' ? 'visibility' : 'visibility_off'; });
+  $('certSave').addEventListener('click', async () => {
+    if (!picked.p12) return toast('Выберите сертификат .p12');
+    if (!picked.provision) return toast('Выберите профиль .mobileprovision');
+    const btn = $('certSave'); btn.disabled = true; btn.lastChild.textContent = 'Проверяю…';
+    try {
+      cert = await Hub.certSave({ p12: await readB64(picked.p12), provision: await readB64(picked.provision), password: $('certPass').value });
+      $('certPass').value = ''; $('certForm').dataset.replace = '';
+      toast(cert.revoked ? 'Сертификат сохранён, но Apple его отозвал — установка может не пройти' : 'Сертификат сохранён ✓');
+      render();
+    } catch (e) { toast(e?.message || 'Не получилось сохранить'); }
+    finally { btn.disabled = false; btn.lastChild.textContent = 'Сохранить сертификат'; }
+  });
+  $('certReplace').addEventListener('click', () => { $('certForm').dataset.replace = '1'; showCertForm(true); });
+  $('certDelete').addEventListener('click', async () => {
+    if (!confirm('Удалить сертификат из Hub?')) return;
+    await Hub.certRemove(); cert = { has: false }; toast('Сертификат удалён'); render();
+  });
+  $('shareOther').addEventListener('click', () => { if (iosNative) shareToSigner(); });
+
   // скачивание внутри Hub с кольцом и полоской; null — если не вышло
   async function fetchFile(f) {
     busy = true;

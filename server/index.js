@@ -16,6 +16,7 @@ import { createIceProvider } from './ice.js';
 import { createPlus } from './plus.js';
 import { createMailer } from './mail.js';
 import { createConfigStore } from './config.js';
+import { registerOta } from './ota.js';
 
 const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -197,6 +198,8 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
   app.disable('x-powered-by');
   app.use(cors());
   app.use(express.json({ limit: '1mb' }));
+  // установка на iPhone из MessangeGo Hub (подписанный на телефоне .ipa → ссылка itms-services)
+  registerOta(app, { log, publicUrl: process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL });
   // Коды на номер через своего Telegram-бота (бесплатно) — если задан TELEGRAM_BOT_TOKEN
   const tgBot = process.env.TELEGRAM_BOT_TOKEN
     ? createTgBot({ token: process.env.TELEGRAM_BOT_TOKEN.trim(), issueCode: (e164) => issuePhoneCode(e164), publicUrl: process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL, q, app, log, codeTtl: CODE_TTL })

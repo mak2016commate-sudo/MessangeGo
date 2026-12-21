@@ -253,13 +253,19 @@ jobs:
         working-directory: hub-mobile
       - run: npx cap sync ios
         working-directory: hub-mobile
+      # библиотека подписи zsign (MIT) — та же, что в Feather; закреплена на проверенной версии
+      - name: Библиотека подписи
+        run: |
+          git clone -q https://github.com/claration/zsign hub-mobile/ios/App/Vendor/zsign
+          git -C hub-mobile/ios/App/Vendor/zsign checkout -q c4ba9da4283031c07efa03bce42c4b8602d22e73
       - name: Сборка .app (без подписи)
         working-directory: hub-mobile/ios/App
         run: |
+          set -o pipefail
           xcodebuild -project App.xcodeproj -scheme App -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
             MARKETING_VERSION="$V" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build | tail -n 40
+            build 2>&1 | tee build.log | tail -n 40 || { grep -E "error:|fatal error" build.log | sort -u | head -25 | while IFS= read -r l; do echo "::error::$l"; done; exit 1; }
           test -d build/Build/Products/Release-iphoneos/App.app
       - name: Упаковка в .ipa
         working-directory: hub-mobile/ios/App/build/Build/Products/Release-iphoneos
