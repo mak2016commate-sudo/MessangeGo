@@ -1377,6 +1377,10 @@ kbd { font-family: var(--font-mono); font-size: 0.75rem; padding: 2px 8px; borde
 .plus-mini { width: 100%; }
 .plus-note { display: flex; gap: 10px; align-items: flex-start; padding: 14px 16px; border-radius: 18px; background: var(--md-sys-color-surface-container-low); line-height: 1.5; }
 .plus-note .icon { margin-top: 2px; }
+.plus-gift { display: flex; flex-direction: column; gap: 8px; padding: 18px 20px; border-radius: 24px; background: var(--md-sys-color-surface-container); }
+.plus-gift .pg-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; margin-top: 6px; }
+.plus-gift .pg-row .field { flex: 1 1 220px; min-width: 0; }
+.plus-gift .pg-row .btn { height: 56px; padding: 0 24px; border-radius: 28px; }
 .glow-chip .plus-glow { font-weight: 700; }
 .plus-teaser { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 22px; cursor: var(--cur-hand);
   background: linear-gradient(135deg, color-mix(in srgb, #8B6CFF 22%, var(--md-sys-color-surface-container)), color-mix(in srgb, #FF7EB8 18%, var(--md-sys-color-surface-container))); }

@@ -6,21 +6,27 @@ import { PLUS_PRICE } from '../components/plus.jsx';
 
 const err = (e) => useStore.getState().snack(e.message);
 
+/** Отправить подарок. У владельца сервер включает Plus сразу и бесплатно, у остальных — открывается оплата. */
+export async function sendGift(username) {
+  const s = useStore.getState();
+  const r = await http('/api/plus/web/checkout', { method: 'POST', body: { username } });
+  if (r.gifted) { s.snack(`Подарок отправлен — у @${r.username} Plus на 30 дней 🎁`, { icon: 'redeem' }); return; }
+  window.open(r.url, '_blank');
+  s.snack(r.code ? `Код подарка: ${r.code} — впишите его в сообщение к оплате` : 'Страница оплаты открыта', { icon: 'redeem' });
+}
+
 export function giftPlus(userId) {
   const s = useStore.getState();
   const u = s.users[userId];
   if (!u) return;
+  const free = !!s.me?.freeGifts;
   s.openDialog('confirm', {
     title: `Подарить Plus пользователю @${u.username}?`,
-    text: `MessangeGo Plus на 30 дней за ${PLUS_PRICE} ₽ для @${u.username}. Откроется страница оплаты с кодом — впишите его в сообщение к оплате, и подписка включится у получателя сама.`,
-    confirm: 'Перейти к оплате', icon: 'redeem',
-    onConfirm: async () => {
-      try {
-        const r = await http('/api/plus/web/checkout', { method: 'POST', body: { username: u.username } });
-        window.open(r.url, '_blank');
-        s.snack(r.code ? `Код подарка: ${r.code} — впишите его в сообщение к оплате` : 'Страница оплаты открыта', { icon: 'redeem' });
-      } catch (e) { err(e); }
-    },
+    text: free
+      ? `MessangeGo Plus на 30 дней включится у @${u.username} сразу. Для вас это бесплатно.`
+      : `MessangeGo Plus на 30 дней за ${PLUS_PRICE} ₽ для @${u.username}. Откроется страница оплаты с кодом — впишите его в сообщение к оплате, и подписка включится у получателя сама.`,
+    confirm: free ? 'Подарить' : 'Перейти к оплате', icon: 'redeem',
+    onConfirm: () => sendGift(u.username).catch(err),
   });
 }
 

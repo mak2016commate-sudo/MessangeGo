@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { createSmsProvider } from './sms.js';
 import { createTgBot } from './tgbot.js';
 import { createIceProvider } from './ice.js';
-import { createPlus } from './plus.js';
+import { createPlus, PLUS_FOREVER } from './plus.js';
 import { createMailer } from './mail.js';
 import { createConfigStore } from './config.js';
 import { registerOta } from './ota.js';
@@ -24,7 +24,7 @@ const EMAIL_CODE_TTL = 10 * 60 * 1000;
 const maskEmail = (e) => { const [n, d] = String(e).split('@'); return (n.length <= 2 ? n[0] + '•' : n.slice(0, 2) + '•'.repeat(Math.min(6, n.length - 2))) + '@' + d; };
 
 export const APP_ID = 'MessangeGo';
-export const SERVER_VERSION = '1.5.0';
+export const SERVER_VERSION = '1.5.1';
 
 const CODE_TTL = 5 * 60 * 1000;
 const RESEND_AFTER = 30 * 1000;
@@ -70,7 +70,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     let st = {};
     try { st = JSON.parse(u.plus_style || '{}') || {}; } catch { /* */ }
     return {
-      since: u.plus_since, until: u.plus_until,
+      since: u.plus_since, until: u.plus_until, forever: u.plus_until >= PLUS_FOREVER,
       frame: PLUS_FRAMES.includes(st.frame) ? st.frame : 'wings',
       glow: PLUS_GLOWS.includes(st.glow) ? st.glow : 'aurora',
     };
@@ -88,7 +88,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
     country: u.country,
     createdAt: u.created_at,
   });
-  const privateUser = (u) => u && ({ ...publicUser(u), phone: u.phone, status: u.status, email: u.email || null, twofa: !!u.twofa });
+  const privateUser = (u) => u && ({ ...publicUser(u), phone: u.phone, status: u.status, email: u.email || null, twofa: !!u.twofa, freeGifts: plus.isOwner(u.id) });
 
   const channelOut = (c) => ({
     id: c.id, guildId: c.guild_id, type: c.type, name: c.name, topic: c.topic,
@@ -247,6 +247,7 @@ export async function startServer({ port = 3210, host = '0.0.0.0', dataDir, down
       broadcastToRelated(userId, 'user:update', publicUser(u));
       io.to('u:' + userId).emit('me:update', privateUser(u));
     },
+    onGift: (fromId, toId) => io.to('u:' + toId).emit('plus:gift', { from: publicUser(getUser(fromId)) }),
   });
 
   // ── коды и билеты входа без хранения ──

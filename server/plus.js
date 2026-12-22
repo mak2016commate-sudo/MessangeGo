@@ -13,8 +13,13 @@ import crypto from 'node:crypto';
 export const PLUS_PRICE_RUB = 200;
 export const PLUS_DAYS = 30;
 const DAY = 24 * 60 * 60 * 1000;
+/** «Навсегда»: такая дата окончания означает бессрочную подписку. */
+export const PLUS_FOREVER = Date.UTC(2100, 0, 1);
+/** Владелец MessangeGo: вечный Plus и бесплатные подарки. Запоминается сам аккаунт, а не имя:
+    если владелец сменит @ник, права останутся у него, а новый хозяин ника их не получит. */
+const OWNER = 'Admin';
 
-export function createPlus({ q, app, log, publicServer, authUser, getUser, onChange, publicUrl }) {
+export function createPlus({ q, app, log, publicServer, authUser, getUser, onChange, onGift, publicUrl }) {
   q(`CREATE TABLE IF NOT EXISTS payments (
     id TEXT PRIMARY KEY,            -- id платежа у ЮKassa (или demo-…)
     user_id TEXT NOT NULL,
@@ -53,6 +58,17 @@ export function createPlus({ q, app, log, publicServer, authUser, getUser, onCha
     q('UPDATE users SET plus_until = ?, plus_since = COALESCE(plus_since, ?) WHERE id = ?').run(from + PLUS_DAYS * DAY, t, userId);
     log(`[plus] подписка продлена: ${u.username}`);
     onChange(userId);
+  }
+
+  const isOwner = (userId) => !!userId && kvGet('owner_id') === userId;
+
+  /** Подарок от владельца: 30 дней Plus без оплаты. */
+  function gift(owner, u) {
+    if (u.id === owner.id) fail('У вас Plus навсегда — дарить самому себе не нужно');
+    if (u.plus_until >= PLUS_FOREVER) fail('У @' + u.username + ' уже Plus навсегда');
+    grant(u.id);
+    log(`[plus] подарок от владельца: @${u.username}`);
+    onGift?.(owner.id, u.id);
   }
 
   /** Записать статус платежа; при первой успешной оплате — продлить подписку. Возвращает новый статус. */
@@ -129,7 +145,11 @@ export function createPlus({ q, app, log, publicServer, authUser, getUser, onCha
     return { paymentId: j.id, url: j.confirmation.confirmation_url, mode };
   }
 
-  app.post('/api/plus/checkout', (req, res) => send(res, () => createPayment(needUser(req), req)));
+  app.post('/api/plus/checkout', (req, res) => send(res, () => {
+    const u = needUser(req);
+    if (isOwner(u.id)) fail('У вас Plus навсегда — платить не нужно');
+    return createPayment(u, req);
+  }));
 
   // ── покупка на сайте: по имени пользователя, без входа (оплатить можно и другу в подарок) ──
   const findByName = (name) => {
@@ -151,6 +171,13 @@ export function createPlus({ q, app, log, publicServer, authUser, getUser, onCha
     return { username: u.username, displayName: u.display_name, avatar: u.avatar && !/\.(gif|apng)$/i.test(u.avatar) ? u.avatar : null, plusUntil: u.plus_until && u.plus_until > Date.now() ? u.plus_until : null, mode, ready: mode === 'donationalerts' ? !!daToken() : mode !== 'off' };
   }));
   app.post('/api/plus/web/checkout', (req, res) => send(res, async () => {
+    // владелец дарит из приложения (вход подтверждён) — сразу и бесплатно; страница нужна старым версиям приложения
+    const me = authUser(req);
+    if (me && isOwner(me.id)) {
+      const u = findByName(req.body?.username);
+      gift(me, u);
+      return { gifted: true, username: u.username, url: `${base(req)}/plus/gifted` };
+    }
     limitWeb(req);
     return createPayment(findByName(req.body?.username), req);
   }));
@@ -348,6 +375,8 @@ button.ghost{background:transparent;color:#F2B8B5;margin-top:8px}a.btn{display:b
 
   app.get('/plus/return', (req, res) => res.type('html').send(page('Спасибо! 💜', 'Платёж обрабатывается. Вернитесь в MessangeGo — подписка Plus включится сама в течение минуты.')));
 
+  app.get('/plus/gifted', (req, res) => res.type('html').send(page('Подарок отправлен 🎁', `MessangeGo Plus на ${PLUS_DAYS} дней уже включён у получателя. Платить ничего не нужно.`)));
+
   // Тестовая оплата: только на своём сервере без ключей ЮKassa, деньги не списываются
   app.get('/plus/demo-pay/:id', (req, res) => {
     if (mode !== 'demo') return res.status(404).end();
@@ -363,9 +392,18 @@ button.ghost{background:transparent;color:#F2B8B5;margin-top:8px}a.btn{display:b
   });
 
   // Подарок от владельца: этим людям один раз выдаём Plus на 30 дней (если аккаунта ещё нет — ждём, пока появится)
-  const GIFTS = ['Admin', 'Rodion'];
+  const GIFTS = ['Rodion'];
   const giftRun = () => {
     let left = 0;
+    if (!kvGet('owner_id')) {
+      const o = q('SELECT id FROM users WHERE username = ? COLLATE NOCASE').get(OWNER);
+      if (o) { kvSet('owner_id', o.id); log('[plus] владелец: @' + OWNER); } else left++;
+    }
+    const owner = getUser(kvGet('owner_id') || '');
+    if (owner && !(owner.plus_until >= PLUS_FOREVER)) {
+      q('UPDATE users SET plus_until = ?, plus_since = COALESCE(plus_since, ?) WHERE id = ?').run(PLUS_FOREVER, Date.now(), owner.id);
+      onChange(owner.id);
+    }
     for (const name of GIFTS) {
       if (kvGet('gift1_' + name.toLowerCase())) continue;
       const u = q('SELECT id FROM users WHERE username = ? COLLATE NOCASE').get(name);
@@ -383,5 +421,5 @@ button.ghost{background:transparent;color:#F2B8B5;margin-top:8px}a.btn{display:b
   }, 3000);
   giftStart.unref?.();
 
-  return { mode, refresh };
+  return { mode, refresh, isOwner };
 }

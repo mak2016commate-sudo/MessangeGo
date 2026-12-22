@@ -1,7 +1,7 @@
 {
   "name": "messangego",
   "productName": "MessangeGo",
-  "version": "1.5.0",
+  "version": "1.5.1",
   "repository": "https://github.com/mak2016commate-sudo/MessangeGo",
   "description": "MessangeGo — мессенджер с серверами, каналами, личными сообщениями и голосовыми комнатами в стиле Material 3",
   "main": "electron/main.js",

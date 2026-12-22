@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../lib/store.js';
 import { http, rpc, uploadFiles, fileUrl } from '../lib/api.js';
-import { Avatar, Button, Icon, Spinner } from '../components/ui.jsx';
+import { Avatar, Button, Icon, Spinner, TextField } from '../components/ui.jsx';
+import { sendGift } from '../lib/chatActions.js';
 import { formatDate } from '../lib/format.jsx';
 import { PlusGem, PlusFrame, UserName, GLOWS, FRAMES, PLUS_PRICE, bannerStyle } from '../components/plus.jsx';
 
@@ -84,10 +85,10 @@ export function PlusSection() {
           <PlusGem size={64} className="ph-gem" />
           <div className="grow">
             <div className="display-s ph-title">MessangeGo <span className="plus-glow glow-aurora" data-text="Plus">Plus</span></div>
-            <div className="body-l ph-sub">{active ? `Подписка активна до ${formatDate(me.plus.until)}` : 'Поддержите MessangeGo и сделайте профиль особенным'}</div>
+            <div className="body-l ph-sub">{me.plus?.forever ? 'У вас Plus навсегда' : active ? `Подписка активна до ${formatDate(me.plus.until)}` : 'Поддержите MessangeGo и сделайте профиль особенным'}</div>
           </div>
         </div>
-        <div className="ph-buy">
+        {!me.plus?.forever && <div className="ph-buy">
           <div className="ph-price"><b>{info?.price || PLUS_PRICE} ₽</b><span>за 30 дней</span></div>
           {waiting ? (
             <div className="ph-wait">
@@ -104,8 +105,10 @@ export function PlusSection() {
               {active ? `Продлить на 30 дней — ${info?.price || PLUS_PRICE} ₽` : `Оформить за ${info?.price || PLUS_PRICE} ₽`}
             </Button>
           )}
-        </div>
+        </div>}
       </div>
+
+      {me.freeGifts && <GiftBox />}
 
       <div className="plus-grid">
         <div className="plus-perks">
@@ -122,7 +125,7 @@ export function PlusSection() {
         </div>
       </div>
 
-      <div className="plus-note body-s muted">
+      {!me.plus?.forever && <div className="plus-note body-s muted">
         <Icon name="lock" size={16} />
         <span>
           {info?.mode?.startsWith('yookassa')
@@ -133,8 +136,34 @@ export function PlusSection() {
           {info?.mode === 'demo' && <b> Это тестовый сервер: настоящие деньги не списываются.</b>}
           {info?.mode === 'yookassa-test' && <b> Включён тестовый магазин ЮKassa: используйте тестовые карты.</b>}
         </span>
-      </div>
+      </div>}
       {active && <PlusStyleOptions />}
+    </div>
+  );
+}
+
+/** Бесплатные подарки: видит только владелец MessangeGo (право проверяет сервер). */
+function GiftBox() {
+  const [name, setName] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const nick = name.trim().replace(/^@/, '');
+  const send = async () => {
+    if (!nick || busy) return;
+    setBusy(true); setError('');
+    try { await sendGift(nick); setName(''); }
+    catch (e) { setError(e.message); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="plus-gift">
+      <div className="title-m">Подарить Plus</div>
+      <div className="body-m muted">Впишите @ник — Plus на 30 дней включится у человека сразу. Для вас бесплатно.</div>
+      <div className="pg-row">
+        <TextField className="grow" label="Имя пользователя" lead="alternate_email" value={name} error={error}
+          onChange={(v) => { setName(v); setError(''); }} onKeyDown={(e) => { if (e.key === 'Enter') send(); }} autoCapitalize="none" autoCorrect="off" />
+        <Button icon="redeem" loading={busy} disabled={!nick} onClick={send}>Подарить</Button>
+      </div>
     </div>
   );
 }

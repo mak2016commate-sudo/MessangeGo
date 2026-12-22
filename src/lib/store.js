@@ -310,6 +310,10 @@ function bindSocket(socket, set, get) {
   });
 
   socket.on('me:update', (me) => set((s) => ({ me, users: { ...s.users, [me.id]: { ...s.users[me.id], ...me } } })));
+  socket.on('plus:gift', ({ from }) => {
+    get().snack(`${from.displayName} дарит вам MessangeGo Plus на 30 дней 🎁`, { icon: 'redeem' });
+    if (get().settings.sounds) playSound('notify');
+  });
   socket.on('user:update', (u) => set((s) => ({ users: { ...s.users, [u.id]: u }, me: s.me?.id === u.id ? { ...s.me, ...u } : s.me })));
   socket.on('presence', ({ userId, status }) => set((s) => ({ presence: { ...s.presence, [userId]: status } })));
 
